@@ -1,0 +1,93 @@
+# Mario AI Trader – v1
+
+Et trading-dashboard for **BTC/EUR på 15-minutters candles**. Det henter offentlig markedsdata fra Kraken og analyserer markedet med flere indikatorer samtidig. Svaret er **BUY**, **SELL** eller **WAIT**.
+
+> **Sikkerhet i v1:** Ingen API-nøkler, ingen innlogging, ingen ekte ordre, ingen uttak, ingen belåning.
+> Alle handler er *simulerte* (papirhandel) og må godkjennes manuelt av deg med en avkrysning.
+
+---
+
+## Hva appen gjør
+
+| Funksjon | Hvor i koden |
+|---|---|
+| Henter candles og live-pris fra Kraken (offentlig) | `js/kraken.js` |
+| Candlestick-chart med MA50, volum, støtte/motstand og RSI | `js/chart.js` |
+| RSI (14), MA50, ATR, volum, pivot-punkter, støtte/motstand | `js/indicators.js` |
+| Analyse som gir BUY / SELL / WAIT med begrunnelse | `js/analysis.js` |
+| Risikokalkulator (maks 2 %), simulerte handler, signallogg, backtest | `js/app.js` |
+| Design (mørkt, tilpasset iPhone) | `css/style.css` |
+| Demodata når Kraken ikke kan nås | `js/demo.js` |
+
+### Slik bestemmer analysen seg
+
+1. **Den bruker bare lukkede candles.** Candlen som fortsatt pågår, blir ignorert.
+2. **Markedsretning:** pris over eller under MA50, MA50-helning og prisstruktur (høyere eller lavere topper og bunner).
+3. **Momentum:** RSI over eller under 50, og om RSI og prisen stiger eller faller.
+4. **Trigger (påkrevd):**
+   - *Brudd:* candlen lukker tydelig over motstand (eller under støtte), med sterk candle og minst 1,5x snittvolum.
+   - *Reversering:* prisen tester støtte eller motstand (også MA50), lager en reverseringscandle (hammer eller engulfing) og RSI snur.
+5. **Poeng (0–100 %):** trend, MA50, struktur, RSI, volum, trigger og risiko/belønning.
+6. **Sikkerhetssjekker:** Er noe av dette tilfellet, blir svaret **WAIT**:
+   - risiko/belønning *etter gebyrer* under 1:1,5
+   - RSI overkjøpt ved BUY eller oversolgt ved SELL
+   - signalet går mot trenden eller momentumet
+   - for lite volum
+   - sikkerhet under 60 %
+
+En enkelt grønn eller rød candle gir **aldri** signal alene. Det er også testet automatisk.
+
+**Spot:** SELL betyr å selge BTC du allerede eier. Appen shorter aldri.
+
+### Viktig om gebyrer
+Kraken Pro tar omtrent 0,25 % (maker) til 0,40 % (taker) per handel, altså 0,5–0,8 % tur-retur. På 15 minutter beveger BTC seg ofte bare 0,2–0,4 % per candle. Analysen regner derfor risiko/belønning **etter gebyrer**, og den svarer ofte **WAIT**. Det er med vilje: en handel der gebyrene spiser gevinsten, er en dårlig handel. Du kan endre gebyret i risikokalkulatoren.
+
+---
+
+## Slik tester du på iPhone
+
+Appen er bare vanlige filer (HTML, CSS og JavaScript). Ingenting må installeres. Den må likevel ligge på en nettadresse med `https://`. Den enkleste gratisløsningen er **GitHub Pages**:
+
+1. Lag en gratis konto på github.com, gjerne fra Safari på iPhonen.
+2. Lag et nytt repository som heter `mario-ai-trader` og velg **Public**.
+3. Last opp alle filene og mappene i dette prosjektet: **Add file → Upload files**.
+4. Gå til **Settings → Pages**. Under *Source* velger du `Deploy from a branch`, deretter `main` og `/ (root)`, og trykker **Save**.
+5. Etter 1–2 minutter er appen klar på `https://<brukernavn>.github.io/mario-ai-trader/`.
+6. Åpne adressen i **Safari**, trykk **Del**-knappen og velg **Legg til på Hjem-skjerm**. Nå starter appen som en egen app.
+
+> Claude kan pushe prosjektet til GitHub for deg hvis du kobler et repository til denne økten.
+
+**Demomodus:** Legg `#demo` på slutten av adressen. Da brukes tilfeldige priser i stedet for Kraken, for å teste uten nett. Appen bytter også automatisk til demodata med et gult varsel hvis den ikke får kontakt med Kraken.
+
+### Teste på en PC/Mac (valgfritt)
+```bash
+cd mario-ai-trader
+python3 -m http.server 8000      # åpne http://localhost:8000
+node tests/run-tests.js          # kjører de automatiske testene
+```
+
+### Sjekkliste for første test
+- [ ] Prisen øverst oppdateres, og statusen viser grønn **Live**.
+- [ ] Chartet viser candles, gul MA50-linje, volum og RSI. Dra sideveis og trykk på en candle.
+- [ ] AI-analysen viser BUY/SELL/WAIT med begrunnelse og «Hva jeg følger med på».
+- [ ] Skriv inn kontostørrelse i risikokalkulatoren og sjekk at maks tap er ≤ 2 %.
+- [ ] Trykk **Simuler handel…** og godkjenn. Handelen dukker opp under *Simulerte handler*.
+- [ ] Trykk **Kjør backtest** for å se hvordan strategien ville gjort det de siste ~7 dagene.
+
+---
+
+## Plan for videre utvikling (steg for steg)
+
+| Steg | Innhold | Status |
+|---|---|---|
+| 1 | Offentlig data, chart, indikatorer, analyse, risikokalkulator, papirhandel, logg, backtest | ✅ v1 |
+| 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
+| 3 | Varsler på iPhone når det kommer BUY/SELL (krever en liten server, f.eks. Cloudflare Worker) | |
+| 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |
+| 5 | Ekte ordre via Kraken API: nøkkel **uten uttaksrett**, kun på serveren, og hver ordre krever din godkjenning i appen | Bare hvis steg 2 viser gode resultater |
+
+**Om «AI» i v1:** Analysen er en regelbasert motor som veier sammen mange indikatorer. Hver beslutning kan forklares og testes. Ekte språkmodell-analyse (steg 4) krever en server, fordi API-nøkler aldri skal ligge i nettleseren.
+
+---
+
+*Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt, og du kan tape hele innsatsen.*

@@ -1,0 +1,376 @@
+/*
+ * Mario AI Trader – app-logikk
+ * Kobler sammen data, analyse, chart, risikokalkulator, simulerte handler og logg.
+ * Alt lagres kun lokalt i nettleseren din (localStorage). Ingen data sendes ut.
+ */
+{
+  'use strict';
+  const TF = 900; // 15 minutter i sekunder
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const eur = (n, d = 0) => n == null || !isFinite(n) ? '–' : n.toLocaleString('nb-NO', { style: 'currency', currency: 'EUR', minimumFractionDigits: d, maximumFractionDigits: d });
+  const num = (n, d = 0) => n == null || !isFinite(n) ? '–' : n.toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pct = (n, d = 2) => (n >= 0 ? '+' : '') + num(n, d) + ' %';
+  const time = t => new Date(t * 1000).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+
+  // ---------- lagring ----------
+  const store = {
+    get(k, def) { try { const v = localStorage.getItem('mat.' + k); return v ? JSON.parse(v) : def; } catch { return def; } },
+    set(k, v) { try { localStorage.setItem('mat.' + k, JSON.stringify(v)); } catch { /* privat modus o.l. */ } },
+  };
+
+  const S = {
+    candles: [], analysis: null, price: null, changePct: null, demo: false, wsLive: false,
+    log: store.get('log', []), trades: store.get('trades', []), settings: store.get('settings', {}),
+    lastAnalysed: 0,
+  };
+
+  const chart = new TradeChart($('main-canvas'), $('rsi-canvas'), (k, ma, r) => {
+    if (!k) { $('ohlc').textContent = 'Dra for å bla · trykk for detaljer'; return; }
+    $('ohlc').innerHTML = `${esc(time(k.t))} &nbsp;O <b>${num(k.o)}</b> H <b>${num(k.h)}</b> L <b>${num(k.l)}</b> C <b>${num(k.c)}</b> V <b>${num(k.v, 2)}</b>`;
+  });
+
+  const feeRate = () => { const f = parseFloat(document.getElementById('r-fee').value); return isFinite(f) && f >= 0 ? f / 100 : 0.004; };
+  const closed = () => { const now = Date.now() / 1000; return S.candles.filter(k => k.t + TF <= now); };
+
+  // ---------- data inn ----------
+  function mergeCandle(k) {
+    const c = S.candles, last = c[c.length - 1];
+    if (last && k.t === last.t) c[c.length - 1] = k;
+    else if (!last || k.t > last.t) { c.push(k); if (c.length > 1000) c.shift(); }
+    else { const i = c.findIndex(x => x.t === k.t); if (i >= 0) c[i] = k; }
+    if (!S.wsLive || S.demo) S.price = k.c;
+    checkTrades(); schedule();
+  }
+
+  function onTicker(t) {
+    S.price = t.last; if (t.changePct != null) S.changePct = t.changePct;
+    checkTrades(); schedule();
+  }
+
+  function setStatus(s) {
+    S.wsLive = s === 'live';
+    const el = $('status');
+    el.className = 'status ' + s;
+    el.textContent = { live: 'Live', connecting: 'Kobler til…', offline: 'Frakoblet', demo: 'Demo' }[s] || s;
+  }
+
+  async function start() {
+    const wantDemo = location.hash === '#demo';
+    if (!wantDemo) {
+      try {
+        const { candles, source } = await Kraken.loadCandles();
+        S.candles = candles;
+        S.price = candles[candles.length - 1].c;
+        console.log('Candles fra Kraken via', source, candles.length);
+        Kraken.live({ onTicker, onCandle: mergeCandle, onStatus: setStatus });
+        setInterval(refresh, 60000);
+        setInterval(() => { if (!S.wsLive) Kraken.tickerRest().then(onTicker).catch(() => {}); }, 15000);
+        Kraken.tickerRest().then(onTicker).catch(() => {});
+      } catch (e) {
+        console.warn('Kraken utilgjengelig:', e);
+        banner(`Fikk ikke kontakt med Kraken (${e.message}). Viser demodata – signalene er IKKE ekte.`);
+        startDemo();
+      }
+    } else { banner('Demomodus: tilfeldig genererte priser. Signalene er IKKE ekte.'); startDemo(); }
+    backfillLog();
+    runAnalysis(true);
+    render();
+  }
+
+  function startDemo() {
+    S.demo = true;
+    S.candles = Demo.generate(600);
+    S.price = S.candles[S.candles.length - 1].c;
+    Demo.live({ candles: S.candles, onTicker, onCandle: mergeCandle, onStatus: setStatus });
+  }
+
+  async function refresh() {
+    try {
+      const { candles } = await Kraken.loadCandles();
+      S.candles = candles; schedule();
+    } catch (e) { console.warn('Oppdatering feilet', e.message); }
+  }
+
+  function banner(t) { const b = $('banner'); b.textContent = t; b.hidden = false; }
+
+  // ---------- analyse ----------
+  function runAnalysis(force) {
+    const cl = closed();
+    if (!cl.length) return;
+    const lastT = cl[cl.length - 1].t;
+    if (!force && lastT === S.lastAnalysed) return;
+    S.lastAnalysed = lastT;
+    S.analysis = Analysis.analyze(cl, { fee: feeRate() });
+    addLog(S.analysis, cl[cl.length - 1]);
+    renderAnalysis();
+    renderLog();
+  }
+
+  function addLog(a, k) {
+    if (S.log.some(x => x.t === a.time)) return;
+    const L = a.levels;
+    S.log.push({ t: a.time, signal: a.signal, conf: a.confidence, price: k.c, dir: L ? L.dir : 0,
+      entry: L && a.signal !== 'WAIT' ? L.entry : null, stop: L && a.signal !== 'WAIT' ? L.stop : null, tp: L && a.signal !== 'WAIT' ? L.tp : null,
+      demo: S.demo });
+    S.log.sort((a, b) => a.t - b.t);
+    if (S.log.length > 700) S.log = S.log.slice(-700);
+    store.set('log', S.log);
+  }
+
+  // Fyll loggen med signaler for de siste 24 timene første gang appen åpnes.
+  function backfillLog() {
+    S.log = S.log.filter(x => !!x.demo === S.demo);
+    const cl = closed();
+    for (let i = Math.max(Analysis.CFG.minCandles, cl.length - 96); i < cl.length; i++) {
+      if (S.log.some(x => x.t === cl[i].t)) continue;
+      addLog(Analysis.analyze(cl.slice(0, i + 1), { fee: feeRate() }), cl[i]);
+    }
+  }
+
+  function outcome(e) {
+    if (!e.entry) return '–';
+    const cl = closed();
+    for (const k of cl) {
+      if (k.t <= e.t) continue;
+      if (e.dir === 1 ? k.l <= e.stop : k.h >= e.stop) return '<span class="dn">Stop-loss</span>';
+      if (e.dir === 1 ? k.h >= e.tp : k.l <= e.tp) return '<span class="up">Take-profit</span>';
+    }
+    return '<span class="muted">Pågår</span>';
+  }
+
+  // ---------- tegning ----------
+  let raf = 0;
+  function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; runAnalysis(false); render(); }); }
+
+  function render() {
+    if (!S.candles.length) return;
+    $('price').textContent = eur(S.price, 0);
+    const ch = $('change');
+    if (S.changePct != null) { ch.textContent = pct(S.changePct) + ' 24t'; ch.className = 'chg ' + (S.changePct >= 0 ? 'up' : 'dn'); }
+    document.title = `${num(S.price)} € · Mario AI Trader`;
+    const closes = S.candles.map(k => k.c);
+    const a = S.analysis;
+    chart.setData({
+      candles: S.candles,
+      ma: Indicators.sma(closes, 50),
+      rsi: Indicators.rsi(closes, 14),
+      levels: a ? { supports: a.ind.supports.slice(0, 2), resistances: a.ind.resistances.slice(0, 2) } : {},
+      plan: a && a.signal !== 'WAIT' ? a.levels : null,
+    });
+    const r = Indicators.rsi(closes, 14); const rv = r[r.length - 1];
+    $('rsi-now').textContent = rv != null ? num(rv, 1) + ' (live)' : '';
+    renderTrades();
+  }
+
+  function renderAnalysis() {
+    const a = S.analysis; if (!a) return;
+    const sig = $('signal');
+    sig.textContent = a.signal; sig.className = 'signal ' + a.signal.toLowerCase();
+    $('conf-val').textContent = a.confidence + ' %';
+    $('conf-bar').style.width = a.confidence + '%';
+    $('conf-bar').style.background = a.signal === 'BUY' ? 'var(--up)' : a.signal === 'SELL' ? 'var(--down)' : 'var(--wait)';
+    const tName = { bullish: 'opp', bearish: 'ned', sideways: 'sidelengs' }[a.trend];
+    const mName = { bullish: 'bullish', bearish: 'bearish', neutral: 'nøytral' }[a.momentum];
+    $('trend').textContent = 'Trend: ' + tName;
+    $('trend').className = 'chip ' + (a.trend === 'bullish' ? 'bull' : a.trend === 'bearish' ? 'bear' : '');
+    $('momentum').textContent = 'Momentum: ' + mName;
+    $('momentum').className = 'chip ' + (a.momentum === 'bullish' ? 'bull' : a.momentum === 'bearish' ? 'bear' : '');
+    $('analysed-at').textContent = 'Lukket candle ' + time(a.time);
+
+    const show = a.signal !== 'WAIT';
+    $('plan').hidden = !show; $('use-plan').hidden = !show;
+    if (show) {
+      $('p-entry').textContent = eur(a.levels.entry);
+      $('p-stop').textContent = eur(a.levels.stop);
+      $('p-tp').textContent = eur(a.levels.tp);
+      $('p-rr').textContent = '1 : ' + num(a.levels.rr, 2);
+    }
+    $('reasons').innerHTML = a.reasons.map(r => `<li class="${r.k}">${esc(r.t)}</li>`).join('');
+    $('watch-wrap').hidden = !a.watch.length;
+    $('watch').innerHTML = a.watch.map(w => `<li class="neu">${esc(w)}</li>`).join('');
+
+    const I = a.ind;
+    if (!I.rsi) { $('stats').innerHTML = ''; return; }
+    const zone = I.rsi > 70 ? 'overkjøpt' : I.rsi < 30 ? 'oversolgt' : I.rsi >= 50 ? 'over 50 (styrke)' : 'under 50 (svakhet)';
+    const dist = (I.price - I.ma50) / I.ma50 * 100;
+    const s1 = I.supports[0], r1 = I.resistances[0];
+    const structName = { bullish: 'Høyere topper/bunner', bearish: 'Lavere topper/bunner', range: 'Sidelengs' }[I.structure];
+    const stats = [
+      ['RSI (14)', num(I.rsi, 1), zone],
+      ['MA50', eur(I.ma50), `Pris ${pct(dist)} · helning ${pct(I.maSlope)}`],
+      ['Volum', num(I.volRatio, 2) + 'x snitt', `${num(I.volLast, 2)} BTC siste candle`],
+      ['ATR (14)', eur(I.atr), 'typisk bevegelse per 15m'],
+      ['Nærmeste støtte', s1 ? eur(s1.price) : '–', s1 ? `${s1.touches} berøringer · ${pct((s1.price - I.price) / I.price * 100)}` : ''],
+      ['Nærmeste motstand', r1 ? eur(r1.price) : '–', r1 ? `${r1.touches} berøringer · ${pct((r1.price - I.price) / I.price * 100)}` : ''],
+      ['Prisstruktur', structName, 'siste swing-topper og -bunner'],
+    ];
+    $('stats').innerHTML = stats.map(s => `<div><span>${esc(s[0])}</span><b>${esc(s[1])}</b><small>${esc(s[2])}</small></div>`).join('');
+  }
+
+  function renderLog() {
+    const showWait = $('log-wait').checked;
+    const rows = S.log.filter(e => showWait || e.signal !== 'WAIT').slice(-60).reverse();
+    $('log-body').innerHTML = rows.length ? rows.map(e => `<tr>
+      <td data-l="Tid">${esc(time(e.t))}</td>
+      <td data-l="Signal"><span class="tag ${esc(e.signal)}">${esc(e.signal)}</span></td>
+      <td data-l="Pris">${eur(e.price)}${e.entry ? `<div class="muted small">SL ${num(e.stop)} · TP ${num(e.tp)}</div>` : ''}</td>
+      <td data-l="Sikkerhet">${num(e.conf)} %</td>
+      <td data-l="Utfall">${outcome(e)}</td></tr>`).join('')
+      : `<tr><td colspan="5" class="muted">Ingen BUY/SELL-signaler ennå. Det er normalt – analysen venter på bekreftede oppsett.</td></tr>`;
+  }
+
+  // ---------- risikokalkulator ----------
+  const F = ['r-bal', 'r-pct', 'r-dir', 'r-fee', 'r-entry', 'r-stop', 'r-tp'];
+  ['bal', 'pct', 'fee'].forEach(k => { if (S.settings[k] != null) $('r-' + k).value = S.settings[k]; });
+
+  function calc() {
+    const v = id => parseFloat($(id).value);
+    const bal = v('r-bal'), dir = +$('r-dir').value, fee = (v('r-fee') || 0) / 100;
+    const entry = v('r-entry'), stop = v('r-stop'), tp = v('r-tp');
+    let rp = v('r-pct');
+    const out = { ok: false, warn: [] };
+    if (rp > 2) { rp = 2; out.warn.push('Risiko er begrenset til maks 2 % per handel.'); }
+    if (!(bal > 0) || !(rp > 0) || !(entry > 0) || !(stop > 0)) return out;
+    if (dir * (entry - stop) <= 0) { out.warn.push(dir === 1 ? 'For BUY må stop-loss være under inngang.' : 'For SELL må stop-loss være over inngang.'); return out; }
+    if (tp > 0 && dir * (tp - entry) <= 0) { out.warn.push(dir === 1 ? 'For BUY må take-profit være over inngang.' : 'For SELL må take-profit være under inngang.'); return out; }
+    const riskBudget = bal * rp / 100;
+    const perUnit = Math.abs(entry - stop) + fee * (entry + stop);
+    let size = riskBudget / perUnit;
+    if (size * entry * (1 + fee) > bal) { size = bal / (entry * (1 + fee)); out.warn.push('Posisjonen er begrenset av kontostørrelsen (ingen belåning), så faktisk risiko blir lavere enn 2 %.'); }
+    const risk = size * perUnit;
+    const reward = tp > 0 ? size * Math.abs(tp - entry) - fee * size * (entry + tp) : null;
+    const rr = reward != null ? reward / risk : null;
+    if (rr != null && rr < 1.5) out.warn.push(`Risiko/belønning er bare 1:${num(rr, 2)}. Anbefalt minimum er 1:1,5.`);
+    if (S.price && Math.abs(entry - S.price) / S.price > 0.01) out.warn.push(`Inngang er mer enn 1 % unna dagens pris (${num(S.price)}). Den simulerte handelen åpnes likevel på din inngangspris.`);
+    if (dir === -1) out.warn.push('SELL på spot: du må allerede eie denne mengden BTC.');
+    return Object.assign(out, { ok: tp > 0, bal, rp, dir, fee, entry, stop, tp, size, risk, reward, rr, value: size * entry, fees: fee * size * (entry + (tp || entry)) });
+  }
+
+  function renderRisk() {
+    const c = calc();
+    S.settings = { bal: $('r-bal').value, pct: $('r-pct').value, fee: $('r-fee').value };
+    store.set('settings', S.settings);
+    const cells = c.size ? [
+      ['Maks tap', `${eur(c.risk, 2)} (${num(c.risk / c.bal * 100, 2)} %)`],
+      ['Mulig gevinst', c.reward != null ? eur(c.reward, 2) : '–'],
+      ['Posisjon', num(c.size, 6) + ' BTC'],
+      ['Verdi', eur(c.value, 2)],
+      ['Risiko/belønning', c.rr != null ? '1 : ' + num(c.rr, 2) : '–'],
+      ['Gebyrer (est.)', eur(c.fees, 2)],
+    ] : [];
+    $('risk-out').innerHTML = cells.map(x => `<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')
+      + c.warn.map(w => `<div class="warn">${esc(w)}</div>`).join('')
+      + (!c.size && !c.warn.length ? '<div class="warn">Fyll inn inngang, stop-loss og take-profit – eller trykk «Bruk nivåene» under et BUY/SELL-signal.</div>' : '');
+    const tot = c.rr ? 1 + c.rr : 0;
+    document.querySelector('.rr-bar .rk').style.width = tot ? (100 / tot) + '%' : '0';
+    document.querySelector('.rr-bar .rw').style.width = tot ? (100 * c.rr / tot) + '%' : '0';
+    $('sim-btn').disabled = !c.ok;
+    return c;
+  }
+  F.forEach(id => $(id).addEventListener('input', renderRisk));
+  $('r-fee').addEventListener('change', () => { S.log = S.log.filter(e => e.t < S.lastAnalysed - 96 * TF); backfillLog(); runAnalysis(true); render(); });
+
+  $('use-plan').addEventListener('click', () => {
+    const L = S.analysis && S.analysis.levels; if (!L) return;
+    $('r-dir').value = String(L.dir);
+    $('r-entry').value = L.entry.toFixed(1); $('r-stop').value = L.stop.toFixed(1); $('r-tp').value = L.tp.toFixed(1);
+    renderRisk();
+    $('risiko').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // ---------- manuell godkjenning + simulerte handler ----------
+  let pending = null;
+  $('sim-btn').addEventListener('click', () => {
+    const c = renderRisk(); if (!c.ok) return;
+    pending = c;
+    $('confirm-body').innerHTML = [
+      ['Type', c.dir === 1 ? 'BUY (simulert)' : 'SELL (simulert)'], ['Par', 'BTC/EUR spot'],
+      ['Inngang', eur(c.entry, 1)], ['Stop-loss', eur(c.stop, 1)], ['Take-profit', eur(c.tp, 1)],
+      ['Mengde', num(c.size, 6) + ' BTC'], ['Maks tap', eur(c.risk, 2)], ['Risiko/belønning', '1 : ' + num(c.rr, 2)],
+    ].map(x => `<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('');
+    $('confirm-ok').checked = false; $('confirm-go').disabled = true;
+    $('confirm').showModal();
+  });
+  $('confirm-ok').addEventListener('change', e => { $('confirm-go').disabled = !e.target.checked; });
+  $('confirm').addEventListener('close', () => {
+    if ($('confirm').returnValue === 'ok' && $('confirm-ok').checked && pending) {
+      const c = pending;
+      S.trades.unshift({ id: Date.now(), dir: c.dir, entry: c.entry, stop: c.stop, tp: c.tp, size: c.size, fee: c.fee,
+        openedAt: Math.floor(Date.now() / 1000), status: 'open', demo: S.demo });
+      store.set('trades', S.trades);
+      renderTrades();
+    }
+    pending = null;
+  });
+
+  function pnl(t, exit) { return t.dir * (exit - t.entry) * t.size - t.fee * t.size * (t.entry + exit); }
+
+  function closeTrade(t, exit, status) {
+    Object.assign(t, { status, exit, closedAt: Math.floor(Date.now() / 1000), pnl: pnl(t, exit) });
+    store.set('trades', S.trades);
+  }
+
+  function checkTrades() {
+    const p = S.price; if (!p) return;
+    S.trades.filter(t => t.status === 'open').forEach(t => {
+      if (t.dir === 1 ? p <= t.stop : p >= t.stop) closeTrade(t, t.stop, 'Stop-loss');
+      else if (t.dir === 1 ? p >= t.tp : p <= t.tp) closeTrade(t, t.tp, 'Take-profit');
+    });
+  }
+
+  function renderTrades() {
+    const p = S.price;
+    const list = S.trades.slice(0, 20);
+    let realised = 0, open = 0;
+    S.trades.forEach(t => { if (t.status === 'open') open += pnl(t, p); else realised += t.pnl; });
+    $('pnl-total').innerHTML = S.trades.length ? `Realisert <b class="${realised >= 0 ? 'up' : 'dn'}">${eur(realised, 2)}</b> · Åpen <b class="${open >= 0 ? 'up' : 'dn'}">${eur(open, 2)}</b>` : '';
+    $('positions').innerHTML = list.length ? list.map(t => {
+      const isOpen = t.status === 'open', v = isOpen ? pnl(t, p) : t.pnl;
+      return `<div class="pos">
+        <div><span class="tag ${t.dir === 1 ? 'BUY' : 'SELL'}">${t.dir === 1 ? 'BUY' : 'SELL'}</span> ${num(t.size, 6)} BTC @ ${num(t.entry)}
+          <div class="meta">SL ${num(t.stop)} · TP ${num(t.tp)} · ${esc(time(t.openedAt))} · ${isOpen ? 'Åpen' : esc(t.status) + ' @ ' + num(t.exit)}</div></div>
+        <div class="pl ${v >= 0 ? 'up' : 'dn'}">${eur(v, 2)}</div>
+        ${isOpen ? `<button class="btn tiny" data-close="${t.id}">Lukk manuelt til markedspris</button>` : ''}
+      </div>`;
+    }).join('') : '<p class="muted small">Ingen simulerte handler ennå. Bruk risikokalkulatoren og godkjenn en handel for å teste.</p>';
+  }
+  $('positions').addEventListener('click', e => {
+    const id = e.target.dataset && e.target.dataset.close; if (!id) return;
+    const t = S.trades.find(x => String(x.id) === id);
+    if (t && S.price) { closeTrade(t, S.price, 'Manuelt'); renderTrades(); }
+  });
+
+  // ---------- logg / backtest / zoom ----------
+  $('log-wait').addEventListener('change', renderLog);
+  $('clear-log').addEventListener('click', () => { S.log = []; store.set('log', S.log); renderLog(); });
+
+  $('bt-btn').addEventListener('click', () => {
+    $('bt-out').innerHTML = '<p class="muted small">Regner…</p>';
+    setTimeout(() => {
+      const r = Analysis.backtest(closed(), 48, { fee: feeRate() });
+      const last = r.trades.slice(-8).reverse();
+      $('bt-out').innerHTML = `<div class="bt-sum">
+        <div><span>Signaler</span><b>${r.count}</b></div>
+        <div><span>Treff (TP)</span><b class="up">${r.wins}</b></div>
+        <div><span>Bom (SL)</span><b class="dn">${r.losses}</b></div>
+        <div><span>Treffprosent</span><b>${num(r.winRate, 0)} %</b></div>
+        <div><span>Sum i R</span><b class="${r.totalR >= 0 ? 'up' : 'dn'}">${num(r.totalR, 2)} R</b></div>
+      </div>
+      <p class="muted small">1 R = det du risikerer per handel (2 % av kontoen). +3 R betyr ca. +6 % på kontoen. Få handler gir usikre tall – test over lengre tid.</p>
+      ${last.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Tid</th><th>Signal</th><th>Inngang</th><th>Utfall</th><th>R</th></tr></thead><tbody>
+      ${last.map(t => `<tr><td data-l="Tid">${esc(time(t.t))}</td><td data-l="Signal"><span class="tag ${t.signal}">${t.signal}</span></td><td data-l="Inngang">${num(t.entry)}</td>
+        <td data-l="Utfall">${t.outcome === 'win' ? '<span class="up">Take-profit</span>' : t.outcome === 'loss' ? '<span class="dn">Stop-loss</span>' : 'Åpen'}</td><td data-l="R">${num(t.R, 2)}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}`;
+    }, 30);
+  });
+
+  document.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-zoom]').forEach(x => x.classList.toggle('on', x === b));
+    chart.zoom(+b.dataset.zoom);
+  }));
+
+  renderRisk();
+  renderTrades();
+  start();
+}

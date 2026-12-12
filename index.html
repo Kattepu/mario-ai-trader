@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mario AI Trader</title>
+<meta name="claude:search" content="A dark trading dashboard for BTC/EUR on a 15-minute timeframe, with a candlestick chart, MA50, RSI and volume. It analyses several indicators together to suggest BUY, SELL or WAIT, with entry, stop-loss and take-profit, a 2% risk position calculator, simulated paper trades that need manual approval, and a signal log. Looks like a mobile TradingView-style crypto terminal.">
+<meta name="theme-color" content="#0d0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mario Trader">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">M</div>
+    <div>
+      <h1>Mario AI Trader</h1>
+      <p class="pair">BTC/EUR · 15m · Kraken spot</p>
+    </div>
+  </div>
+  <div class="quote">
+    <div id="price" class="price">–</div>
+    <div class="quote-sub"><span id="change" class="chg">–</span><span id="status" class="status">Kobler til…</span></div>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main class="grid">
+
+  <section id="chart" class="card chart-card">
+    <div class="bar">
+      <div id="ohlc" class="ohlc">Dra for å bla · trykk for detaljer</div>
+      <div class="seg" role="group" aria-label="Antall candles">
+        <button data-zoom="48">12t</button>
+        <button data-zoom="96" class="on">1d</button>
+        <button data-zoom="192">2d</button>
+        <button data-zoom="384">4d</button>
+      </div>
+    </div>
+    <div class="legend"><span class="lg ma">MA50</span><span class="lg sup">Støtte</span><span class="lg res">Motstand</span><span class="lg vol">Volum</span></div>
+    <canvas id="main-canvas" class="cv-main"></canvas>
+    <div class="legend"><span class="lg rsi">RSI (14)</span><span id="rsi-now" class="muted"></span></div>
+    <canvas id="rsi-canvas" class="cv-rsi"></canvas>
+  </section>
+
+  <section id="analyse" class="card signal-card">
+    <div class="card-head">
+      <h2>AI-analyse</h2>
+      <span id="analysed-at" class="muted small"></span>
+    </div>
+    <div class="signal-row">
+      <div id="signal" class="signal wait">WAIT</div>
+      <div class="conf">
+        <div class="conf-top"><span>Sikkerhet</span><b id="conf-val">0%</b></div>
+        <div class="meter"><i id="conf-bar"></i><span class="mark" title="Krav for signal"></span></div>
+        <div class="chips">
+          <span id="trend" class="chip">Trend –</span>
+          <span id="momentum" class="chip">Momentum –</span>
+        </div>
+      </div>
+    </div>
+    <div id="plan" class="plan" hidden>
+      <div><span>Inngang</span><b id="p-entry"></b></div>
+      <div><span>Stop-loss</span><b id="p-stop" class="dn"></b></div>
+      <div><span>Take-profit</span><b id="p-tp" class="up"></b></div>
+      <div><span>Risiko/belønning</span><b id="p-rr"></b></div>
+    </div>
+    <h3>Begrunnelse</h3>
+    <ul id="reasons" class="reasons"></ul>
+    <div id="watch-wrap" hidden>
+      <h3>Hva jeg følger med på</h3>
+      <ul id="watch" class="reasons"></ul>
+    </div>
+    <button id="use-plan" class="btn ghost" hidden>Bruk nivåene i risikokalkulatoren</button>
+    <p class="note">Spot uten belåning: SELL betyr å selge BTC du allerede eier, ikke shorting.</p>
+  </section>
+
+  <section class="card stats-card">
+    <h2>Indikatorer</h2>
+    <div id="stats" class="stats"></div>
+  </section>
+
+  <section id="risiko" class="card risk-card">
+    <h2>Risikokalkulator</h2>
+    <form id="risk-form" class="form" autocomplete="off">
+      <label>Kontostørrelse (EUR)<input id="r-bal" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
+      <label>Risiko per handel (%)<input id="r-pct" type="number" inputmode="decimal" min="0.1" max="2" step="0.1" value="2"></label>
+      <label>Retning
+        <select id="r-dir"><option value="1">BUY (kjøp)</option><option value="-1">SELL (selg BTC du eier)</option></select>
+      </label>
+      <label>Gebyr per side (%)<input id="r-fee" type="number" inputmode="decimal" min="0" step="0.01" value="0.40"></label>
+      <label>Inngang (EUR)<input id="r-entry" type="number" inputmode="decimal" step="any"></label>
+      <label>Stop-loss (EUR)<input id="r-stop" type="number" inputmode="decimal" step="any"></label>
+      <label>Take-profit (EUR)<input id="r-tp" type="number" inputmode="decimal" step="any"></label>
+    </form>
+    <div id="risk-out" class="risk-out"></div>
+    <div id="rr-bar" class="rr-bar"><i class="rk"></i><i class="rw"></i></div>
+    <button id="sim-btn" class="btn primary" disabled>Simuler handel…</button>
+    <p class="note">Ingen ekte ordre sendes. Alt er papirhandel til du selv velger noe annet.</p>
+  </section>
+
+  <section class="card pos-card">
+    <div class="card-head"><h2>Simulerte handler</h2><span id="pnl-total" class="muted small"></span></div>
+    <div id="positions"></div>
+  </section>
+
+  <section id="logg" class="card log-card">
+    <div class="card-head"><h2>Signallogg</h2><button id="clear-log" class="btn tiny">Tøm</button></div>
+    <p class="muted small">Analysen kjører på hver lukket 15m-candle. Utfall sjekkes mot senere candles.</p>
+    <label class="check small"><input type="checkbox" id="log-wait"> Vis også WAIT</label>
+    <div class="scroll"><table class="stack log">
+      <thead><tr><th>Tid</th><th>Signal</th><th>Pris</th><th>Sikkerhet</th><th>Utfall</th></tr></thead>
+      <tbody id="log-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card bt-card">
+    <h2>Test strategien på historikk</h2>
+    <p class="muted small">Kjører analysen candle for candle på de siste ~7 dagene, uten å se inn i fremtiden, og sjekker om stop-loss eller take-profit ble nådd først.</p>
+    <button id="bt-btn" class="btn ghost">Kjør backtest</button>
+    <div id="bt-out"></div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <p>Mario AI Trader v1 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
+</footer>
+
+<nav class="tabs" aria-label="Snarveier">
+  <a href="#chart">Chart</a><a href="#analyse">Analyse</a><a href="#risiko">Risiko</a><a href="#logg">Logg</a>
+</nav>
+
+<dialog id="confirm" class="dlg">
+  <form method="dialog" id="confirm-form">
+    <h2>Godkjenn simulert handel</h2>
+    <div id="confirm-body" class="confirm-body"></div>
+    <label class="check"><input type="checkbox" id="confirm-ok"> Jeg har kontrollert nivåene og godkjenner denne simulerte handelen manuelt.</label>
+    <div class="dlg-btns">
+      <button value="cancel" class="btn ghost">Avbryt</button>
+      <button value="ok" id="confirm-go" class="btn primary" disabled>Godkjenn</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="js/indicators.js"></script>
+<script src="js/analysis.js"></script>
+<script src="js/kraken.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
