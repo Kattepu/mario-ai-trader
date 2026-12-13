@@ -7,7 +7,7 @@
  * VIKTIG: Når du endrer en fil i appen, må du øke VERSION under (f.eks. v1.3 → v1.4).
  * Da får telefonen beskjed om at en ny versjon er klar.
  */
-const VERSION = 'v1.21';
+const VERSION = 'v1.22';
 const CACHE = 'mario-trader-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',
@@ -45,9 +45,16 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || './';
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
-    for (const w of ws) if ('navigate' in w) return w.navigate(url).then(x => (x || w).focus());
-    return self.clients.openWindow(url);
+  const abs = new URL(url, self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async ws => {
+    const w = ws[0];
+    if (w) {
+      // iPhone: navigate() kan feile – da sier vi fra til appen i stedet, så den går dit selv.
+      try { const x = 'navigate' in w ? await w.navigate(abs) : null; if (x) return x.focus(); } catch { /* prøver neste */ }
+      try { w.postMessage({ type: 'open', url: abs }); } catch { /* ingen kontakt */ }
+      try { return await w.focus(); } catch { /* åpner nytt vindu under */ }
+    }
+    return self.clients.openWindow(abs);
   }));
 });
 

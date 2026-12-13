@@ -599,9 +599,15 @@
   // ---------- app-modus: virker uten nett + melding om ny versjon ----------
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     let reloading = false;
+    const fraVarsel = location.href; // husk lenken fra varselet (f.eks. ?ovelse=1) til en evt. oppdatering
+    const viaOvelse = /[?&]ovelse=1/.test(location.search);
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
+    // Varsel trykket mens appen allerede var åpen: gå til lenken i varselet.
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'open' && e.data.url) location.href = e.data.url; });
     navigator.serviceWorker.register('sw.js').then(reg => {
       const notify = w => {
+        // Åpnet fra et øvelsesvarsel og en ny versjon venter: oppdater med en gang, og behold lenken.
+        if (viaOvelse) { history.replaceState(null, '', fraVarsel); w.postMessage('skip'); return; }
         $('update').hidden = false;
         $('update-btn').onclick = () => { $('update-btn').textContent = 'Oppdaterer…'; w.postMessage('skip'); };
       };
