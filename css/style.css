@@ -191,6 +191,10 @@ td { padding: 8px; border-bottom: 1px solid var(--grid); }
 .dlg-btns { display: flex; gap: 10px; }
 .dlg-btns .btn { margin: 0; }
 
+/* ---------- øvingsforslag ---------- */
+#practice { margin-top: 12px; }
+.practice-note { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: #241b4d; color: #d9ceff; font-size: 13px; }
+
 /* ---------- varsler ---------- */
 textarea { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: none; margin: 6px 0 10px; }
 .btn-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }

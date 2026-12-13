@@ -303,6 +303,46 @@
     return c;
   }
   F.forEach(id => $(id).addEventListener('input', renderRisk));
+  // Egne endringer i inngang/stop/target: øvingsmerket forsvinner.
+  ['r-entry', 'r-stop', 'r-tp', 'r-dir'].forEach(id => $(id).addEventListener('input', () => { $('practice-note').hidden = true; }));
+
+  // Øvingsforslag: dagens pris som inngang, stop-loss bak nærmeste støtte
+  // (motstand ved SELL) og take-profit foran nærmeste motstand (støtte ved SELL).
+  // Bruker samme regler for avstand som analysen, men er IKKE et signal.
+  $('practice').addEventListener('click', () => {
+    const a = S.analysis, I = a && a.ind;
+    if (!I || !I.atr || !S.price) { $('practice-note').textContent = 'Venter på markedsdata – prøv igjen om et øyeblikk.'; $('practice-note').hidden = false; return; }
+    const dir = +$('r-dir').value, entry = S.price, A = I.atr;
+    const below = I.supports.map(x => x.price).filter(p => p < entry - 0.3 * A);
+    const above = I.resistances.map(x => x.price).filter(p => p > entry + 0.3 * A);
+    const fee = feeRate();
+    // Stop-loss: bak nærmeste nivå, minst 1 og maks 3 × ATR unna.
+    const sNear = dir === 1 ? below[0] : above[0];
+    let stop = sNear ? sNear - dir * 0.3 * A : entry - dir * 1.5 * A;
+    stop = dir === 1 ? Math.max(Math.min(stop, entry - A), entry - 3 * A) : Math.min(Math.max(stop, entry + A), entry + 3 * A);
+    // Take-profit: første nivå som gir minst 1:1,5 ETTER gebyrer.
+    const riskNet = Math.abs(entry - stop) + fee * (entry + stop);
+    const netRR = t => (Math.abs(t - entry) - fee * (entry + t)) / riskNet;
+    const targets = (dir === 1 ? above : below).map(p => p - dir * 0.1 * A);
+    let tp = targets.find(t => netRR(t) >= 1.5), lvl = 'nivå';
+    const blocking = targets.find(t => netRR(t) < 1.5);
+    if (tp == null) { // ingen nivå langt nok unna: sikt mot 1:2 etter gebyrer
+      tp = dir === 1 ? (2 * riskNet + entry * (1 + fee)) / (1 - fee) : (entry * (1 - fee) - 2 * riskNet) / (1 + fee);
+      lvl = null;
+    }
+    const sName = dir === 1 ? 'støtte' : 'motstand', tName = dir === 1 ? 'motstand' : 'støtte';
+    let why = `Stop-loss ${sNear ? `litt ${dir === 1 ? 'under' : 'over'} ${sName} ${num(sNear)}` : '1,5 × ATR fra prisen'}, `
+      + (lvl ? `take-profit like ${dir === 1 ? 'under' : 'over'} ${tName} ${num(tp + dir * 0.1 * A)}.` : 'take-profit satt for å gi 1:2 etter gebyrer.');
+    if (blocking != null && dir * (blocking - tp) < 0) why += ` Obs: ${tName} ved ${num(blocking + dir * 0.1 * A)} ligger i veien og kan stoppe prisen før målet.`;
+    if (Math.abs(tp - entry) / entry > 0.02 && TFM === 15) why += ' Målet ligger langt unna for 15m – prøv 1t eller 4t.';
+    $('r-entry').value = entry.toFixed(1); $('r-stop').value = stop.toFixed(1); $('r-tp').value = tp.toFixed(1);
+    renderRisk();
+    const sig = a.signal === 'WAIT' ? 'Analysen sier WAIT nå, så dette er bare for å øve.'
+      : a.signal === (dir === 1 ? 'BUY' : 'SELL') ? `Analysen har også et ${a.signal}-signal – sammenlign med nivåene der.`
+      : `Obs: analysen sier ${a.signal}, altså motsatt retning.`;
+    $('practice-note').textContent = `Øvingsforslag, ikke et signal. ${why} ${sig}`;
+    $('practice-note').hidden = false;
+  });
   $('r-fee').addEventListener('change', () => { S.log = S.log.filter(e => e.t < S.lastAnalysed - 96 * TF); backfillLog(); runAnalysis(true); render(); });
 
   $('use-plan').addEventListener('click', () => {

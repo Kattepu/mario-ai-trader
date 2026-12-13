@@ -7,7 +7,7 @@
  * VIKTIG: Når du endrer en fil i appen, må du øke VERSION under (f.eks. v1.3 → v1.4).
  * Da får telefonen beskjed om at en ny versjon er klar.
  */
-const VERSION = 'v1.4';
+const VERSION = 'v1.5';
 const CACHE = 'mario-trader-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',

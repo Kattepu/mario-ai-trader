@@ -120,6 +120,8 @@
       <label>Stop-loss (EUR)<input id="r-stop" type="number" inputmode="decimal" step="any"></label>
       <label>Take-profit (EUR)<input id="r-tp" type="number" inputmode="decimal" step="any"></label>
     </form>
+    <button id="practice" type="button" class="btn ghost">Fyll inn øvingsforslag</button>
+    <p id="practice-note" class="practice-note" hidden></p>
     <div id="risk-out" class="risk-out"></div>
     <div id="rr-bar" class="rr-bar"><i class="rk"></i><i class="rw"></i></div>
     <button id="sim-btn" class="btn primary" disabled>Simuler handel…</button>
@@ -168,7 +170,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.4 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.5 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 
