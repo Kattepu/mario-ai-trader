@@ -537,7 +537,7 @@
     $('push-on').hidden = true;
     $('push-setup').hidden = false;
     $('push-status').innerHTML = '<b class="up">Varsler er på.</b>';
-    $('push-key').hidden = !!store.get('pushDone', false); // vis nøkkelen bare under oppsettet
+    $('push-key').hidden = store.get('pushDone', true) !== false; // vis nøkkelen bare under oppsettet
     // Det du limer inn i GitHub: varsel-adressen + den private nøkkelen.
     $('push-sub').value = JSON.stringify({ sub: sub.toJSON(), key: store.get('vapid', {}).priv });
   }
