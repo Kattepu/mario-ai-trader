@@ -152,6 +152,7 @@
       <ul id="watch" class="reasons"></ul>
     </div>
     <button id="use-plan" class="btn ghost" hidden>Bruk nivåene i risikokalkulatoren</button>
+    <button id="robot-btn" class="btn primary robot-btn" hidden>🤖 Send til roboten…</button>
     <p class="note">Spot uten belåning: SELL betyr å selge mynten du allerede eier, ikke shorting.</p>
   </section>
 
@@ -222,6 +223,34 @@
     <p class="note">Varsler sendes ved BUY/SELL på 1t og 4t for 10 mynter, og fra AI-radaren på 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
   </section>
 
+  <section id="robot" class="card robot-card" data-view="innstillinger">
+    <div class="card-head"><h2>🤖 Robot (steg 2)</h2><button id="rb-refresh" class="btn tiny">Oppdater</button></div>
+    <p id="rb-status" class="small">Sjekker…</p>
+    <div id="rb-setup" hidden>
+      <p class="small">Velg en PIN-kode (4–8 siffer). Du må skrive den hver gang du godkjenner en ordre. Telefonen lager samtidig en egen nøkkel som ikke kan kopieres ut.</p>
+      <div class="form">
+        <label>PIN-kode<input id="rb-pin1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></label>
+        <label>Gjenta PIN<input id="rb-pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></label>
+      </div>
+      <p id="rb-msg" class="dn small"></p>
+      <button id="rb-make" class="btn primary">Lag ordre-nøkkel</button>
+    </div>
+    <div id="rb-keybox" hidden>
+      <p class="small">Lim dette inn på GitHub som en <b>secret</b> med navnet <code>ORDRE_NOKKEL</code>. Den inneholder ikke PIN-koden din, bare et fingeravtrykk av den.</p>
+      <textarea id="rb-secret" readonly rows="3" aria-label="Ordre-nøkkel"></textarea>
+      <div class="btn-row">
+        <button id="rb-copy" class="btn">Kopier ordre-nøkkel</button>
+        <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
+      </div>
+    </div>
+    <div id="rb-ctrl" class="btn-row" hidden>
+      <button id="rb-stop" class="btn danger-ghost">🛑 Stopp roboten</button>
+      <button id="rb-start" class="btn" hidden>Slå på roboten…</button>
+      <button id="rb-new" class="btn ghost">Ny ordre-nøkkel</button>
+    </div>
+    <p class="note">Roboten kjøper bare (BUY) på spot, på 1t og 4t, og aldri uten at du godkjenner med PIN. Kraken-nøkkelen ligger bare på serveren din, uten rett til uttak. Standard er <b>tørrkjøring</b>: ingen ekte ordre.</p>
+  </section>
+
   <section id="claude" class="card claude-card" data-view="innstillinger" data-off="1" hidden>
     <h2>Claude-chat</h2>
     <p id="cl-status" class="small">Sjekker…</p>
@@ -262,6 +291,11 @@
   </section>
 
 
+  <section id="robot-journal" class="card" data-view="journal" data-off="1" hidden>
+    <div class="card-head"><h2>🤖 Robot-handler</h2><span id="rb-sum" class="small"></span></div>
+    <div id="rb-trades"></div>
+  </section>
+
   <section id="logg" class="card log-card" data-view="journal">
     <div class="card-head"><h2>Signallogg</h2><button id="clear-log" class="btn tiny">Tøm</button></div>
     <p class="muted small">Analysen kjører på hver lukket <span class="tf-name">15m</span>-candle. Utfall sjekkes mot senere candles.</p>
@@ -285,7 +319,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.18 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.19 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 
@@ -340,6 +374,19 @@
   </div>
 </dialog>
 
+<dialog id="rb-dlg" class="dlg">
+  <h2>Godkjenn ordre</h2>
+  <div id="rb-dlg-body"></div>
+  <div id="rb-form" hidden>
+    <label class="small muted">PIN-kode<input id="rb-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+    <label class="check"><input type="checkbox" id="rb-ok"> Jeg har kontrollert ordren og godkjenner den.</label>
+  </div>
+  <div class="dlg-btns">
+    <button id="rb-cancel" class="btn ghost">Avbryt</button>
+    <button id="rb-go" class="btn primary" disabled hidden>Send</button>
+  </div>
+</dialog>
+
 <dialog id="confirm" class="dlg">
   <form method="dialog" id="confirm-form">
     <h2>Godkjenn simulert handel</h2>
@@ -359,6 +406,7 @@
 <script src="js/demo.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/assistant.js"></script>
+<script src="js/robot.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

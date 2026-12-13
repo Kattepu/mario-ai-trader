@@ -263,6 +263,7 @@
 
     const show = a.signal !== 'WAIT';
     $('plan').hidden = !show; $('use-plan').hidden = !show;
+    robotBtn();
     if (show) {
       $('p-entry').textContent = eurp(a.levels.entry);
       $('p-stop').textContent = eurp(a.levels.stop);
@@ -1196,6 +1197,16 @@
     gd.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
     gd.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) guideGo(G.i + (dx < 0 ? 1 : -1)); }); }
   if (!store.get('guideDone', false)) setTimeout(openGuide, QUICK ? 300 : 2300);
+
+  // ---------- robot (steg 2) ----------
+  function robotBtn() {
+    const a = S.analysis, b = $('robot-btn');
+    const ok = a && a.signal === 'BUY' && (TFM === 60 || TFM === 240) && !S.demo && window.Robot && Robot.ready();
+    b.hidden = !ok;
+    if (ok) b.textContent = Robot.live() ? '🤖 Send EKTE ordre til roboten…' : '🤖 Send til roboten (tørrkjøring)…';
+  }
+  $('robot-btn').addEventListener('click', () => { const a = S.analysis; if (a) Robot.openOrder(COIN.pair, TFM, a.time, COIN.name); });
+  Robot.init({ toast, view: () => view, onChange: robotBtn });
 
   renderStrip();
   pollTickers();

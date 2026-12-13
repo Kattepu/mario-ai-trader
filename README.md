@@ -25,6 +25,20 @@ Oppsett (én gang):
 3. **GitHub secrets** (Settings → Secrets and variables → Actions): `ANTHROPIC_API_KEY`, `CLOUDFLARE_API_TOKEN` og `CHAT_KODE` (kopieres fra appen: Innstillinger → Claude-chat). `CLOUDFLARE_ACCOUNT_ID` trengs bare hvis du har flere Cloudflare-kontoer.
 4. **Actions → Claude-chat → Run workflow.** Den legger ut serveren, lagrer nøklene på Cloudflare og skriver adressen i `chat-config.json`. Appen finner den automatisk.
 
+**Robot (steg 2) – TØRRKJØRING** (`ordre/`, `js/robot.js`): Når det kommer et BUY-signal på 1t eller 4t, kan du trykke «Send til roboten» under AI-analysen. Din egen ordre-server på Cloudflare regner ut signalet *på nytt* fra Kraken-data. Den sjekker 2 %-regelen, maksbeløpet (200 €), maks 3 åpne handler og at prisen ikke har løpt fra signalet. Så viser den ordren, og du godkjenner med PIN. Stop-loss legges alltid hos Kraken, og serveren følger med hvert minutt for take-profit.
+- **Tørrkjøring er standard:** ordren sendes til Kraken med `validate=true` (Kraken sjekker den, men legger den aldri inn), eller simuleres helt uten Kraken-nøkkel. Resultatene vises i Journal → Robot-handler.
+- **Sikkerhet:** Hver forespørsel signeres av en nøkkel som bare finnes på telefonen din (kan ikke kopieres ut), og ordre krever PIN. 5 feil PIN eller 3 tap på rad stopper roboten. Bare BUY på spot, ingen belåning. Kraken-nøkkelen ligger bare på serveren, **uten uttaksrett**.
+- **Ekte ordre** krever at `LIVE_ORDRE = "ja"` settes i `ordre/wrangler.toml`. Gjør det først når papirhandelen og tørrkjøringen har vist gode resultater.
+
+Oppsett av roboten (én gang):
+1. **Appen:** Innstillinger → Robot → velg PIN → «Lag ordre-nøkkel» → «Kopier ordre-nøkkel».
+2. **GitHub secret** `ORDRE_NOKKEL`: lim inn det du kopierte.
+3. **Cloudflare:** gratis konto på dash.cloudflare.com, åpne *Workers & Pages* én gang. *My Profile → API Tokens → Create Token → Edit Cloudflare Workers*. Lagre som secret `CLOUDFLARE_API_TOKEN`.
+4. **Kraken (valgfritt i tørrkjøring):** Kraken Pro → Settings → API → Create API key. Huk av **bare** *Query Funds*, *Query Open Orders & Trades*, *Query Closed Orders & Trades*, *Create & Modify Orders* og *Cancel/Close Orders*. **Aldri** *Withdraw Funds*. Lagre som secrets `KRAKEN_API_KEY` og `KRAKEN_API_SECRET`.
+5. **Actions → Ordre-server → Run workflow.** Den tester koden, lager lagring (KV), legger ut serveren og skriver adressen i `ordre-config.json`. Appen finner den automatisk.
+
+Tester: `cd ordre && npm test` (falsk Kraken; signaturen er sjekket mot Krakens eget eksempel).
+
 **AI-radar** (`events()` i `js/analysis.js`) ser etter: RSI under 30 / over 70, brudd gjennom motstand/støtte med volum, volum over 2,5× snittet, trendskifte og oppsett som nærmer seg et signal. Det er *ikke* kjøpssignaler. Varslene (`notifier/check.js`) sender BUY/SELL for alle 10 myntene på 1t og 4t, og radaren på 4t samlet i ett varsel per candle (samme hendelse tidligst igjen etter 6 candles). Myntene står i `js/coins.js`.
 
 | Funksjon | Hvor i koden |
@@ -163,6 +177,7 @@ Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivi
 | 1d | Push-varsler til iPhonen ved BUY/SELL på 1t og 4t (GitHub Actions) | ✅ |
 | 1e | Strategiforskning på 10 mynter: trendfiltre, «Test på 10 mynter» i appen | ✅ |
 | 1f | Take-profit = 3 R (testet mot trailing stop) | ✅ |
+| 2b | Robot i tørrkjøring: egen ordre-server, PIN + enhetsnøkkel, stop-loss hos Kraken, 2 %-regel og maksgrenser på serveren | ✅ v1.19 |
 | 1k | Alle 10 mynter i hovedvisningen, nytt design (hero, sikkerhetsring, nedtelling), signalpiler og TP/SL-soner i chartet, statistikk med kontokurve, guide | ✅ v1.18 |
 | 1j | Testet 15m-inngang etter 4t-signal: dagens inngang er best | ✅ |
 | 1i | Claude-chat via egen server (Cloudflare Worker), innebygd assistent som reserve | ✅ |
@@ -170,7 +185,7 @@ Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivi
 | 1g | 5 faner (Hjem, AI, Skanner, Journal, Innstillinger), markedsskanner for 10 mynter og AI-radar med varsler | ✅ |
 | 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
 | 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |
-| 5 | Ekte ordre via Kraken API: nøkkel **uten uttaksrett**, kun på serveren, og hver ordre krever din godkjenning i appen | Bare hvis steg 2 viser gode resultater |
+| 5 | Ekte ordre: sett `LIVE_ORDRE = "ja"` (koden er klar, men testes først med et lite beløp) | Bare hvis papirhandel og tørrkjøring viser gode resultater |
 
 **Om «AI» i v1:** Analysen er en regelbasert motor som veier sammen mange indikatorer. Hver beslutning kan forklares og testes. Ekte språkmodell-analyse (steg 4) krever en server, fordi API-nøkler aldri skal ligge i nettleseren.
 

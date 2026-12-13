@@ -464,3 +464,26 @@ body[data-sig="SELL"] .signal-card { box-shadow: 0 0 0 1px rgba(242, 84, 91, .45
 /* ---------- faner ---------- */
 .tabs button.on::after { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 2px; border-radius: 0 0 2px 2px; background: linear-gradient(90deg, var(--accent), var(--accent2)); box-shadow: 0 0 10px var(--accent); }
 @media (prefers-reduced-motion: reduce) { .card, .hero-price, .sd, .ring-in .signal { animation: none !important; } }
+
+/* ---------- robot (steg 2) ---------- */
+.robot-btn { margin-top: 10px; }
+.rb-tag { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; padding: 2px 7px; border-radius: 6px; vertical-align: 1px; }
+.rb-tag.dry { background: rgba(34, 211, 238, .14); color: #7fe6f7; }
+.rb-tag.ekte { background: rgba(242, 84, 91, .2); color: #ff8a8f; }
+.btn.danger, .btn.primary.danger { background: linear-gradient(135deg, #f2545b, #c9363d); border-color: #f2545b; box-shadow: 0 6px 18px -8px rgba(242, 84, 91, .9); }
+.btn.danger-ghost { background: rgba(242, 84, 91, .1); border-color: rgba(242, 84, 91, .5); color: #ff8a8f; }
+#rb-ctrl { margin-top: 12px; grid-template-columns: 1fr 1fr; }
+#rb-ctrl #rb-new { margin: 0; }
+.rb-checks { margin: 10px 0; font-size: 13px; }
+.rb-checks li { font-size: 13px; }
+.rb-warn { background: rgba(242, 84, 91, .15); color: #ffb3b6; border-radius: 10px; padding: 8px 10px; font-weight: 600; }
+#rb-form label:first-child { display: grid; gap: 4px; margin-top: 6px; }
+.rb-h { border-top: 1px solid var(--line); padding: 10px 0; }
+.rb-h:first-child { border-top: 0; }
+.rb-h summary { list-style: none; cursor: pointer; font-size: 14px; }
+.rb-h summary::-webkit-details-marker { display: none; }
+.rb-h .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.rb-res { float: right; font-weight: 700; }
+.rb-log { list-style: none; padding: 8px 10px; margin: 8px 0 0; background: var(--panel2); border-radius: 10px; font-size: 12.5px; display: grid; gap: 4px; }
+.rb-log span { color: var(--muted); margin-right: 4px; }
+.rb-h .btn { margin-top: 8px; }
