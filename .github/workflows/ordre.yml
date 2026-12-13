@@ -93,6 +93,7 @@ jobs:
         run: |
           sleep 5
           curl -sf "$URL/" && echo
+          curl -s "$URL/diag" && echo
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/status" -d '{}')
           echo "Uten signatur: HTTP $code (skal være 401)"
           [ "$code" = 401 ]
