@@ -34,8 +34,8 @@
   }
 
   // Candles for en annen mynt (brukes av «Test på 10 mynter»).
-  async function candlesPair(pair) {
-    const res = await fetchJson(`${REST}/OHLC?pair=${pair}&interval=${INTERVAL}`);
+  async function candlesPair(pair, interval = INTERVAL) {
+    const res = await fetchJson(`${REST}/OHLC?pair=${pair}&interval=${interval}`);
     const key = Object.keys(res).find(k => k !== 'last');
     return res[key].map(r => ({ t: +r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[6] }));
   }

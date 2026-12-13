@@ -100,6 +100,7 @@
     runAnalysis(true);
     render();
     hideSplash();
+    reconcileTrades();
   }
 
 
@@ -388,18 +389,55 @@
 
   function pnl(t, exit) { return t.dir * (exit - t.entry) * t.size - t.fee * t.size * (t.entry + exit); }
 
-  function closeTrade(t, exit, status) {
-    Object.assign(t, { status, exit, closedAt: Math.floor(Date.now() / 1000), pnl: pnl(t, exit) });
+  function closeTrade(t, exit, status, at) {
+    Object.assign(t, { status, exit, closedAt: at || Math.floor(Date.now() / 1000), pnl: pnl(t, exit) });
     store.set('trades', S.trades);
   }
 
+  // Åpne handler som hører til modusen appen kjører i (ekte data eller demo).
+  const openTrades = () => S.trades.filter(t => t.status === 'open' && !!t.demo === S.demo);
+
+  // Mens appen er åpen: sjekk hver nye pris.
   function checkTrades() {
     const p = S.price; if (!p) return;
-    S.trades.filter(t => t.status === 'open').forEach(t => {
+    openTrades().forEach(t => {
       if (t.dir === 1 ? p <= t.stop : p >= t.stop) closeTrade(t, t.stop, 'Stop-loss');
       else if (t.dir === 1 ? p >= t.tp : p <= t.tp) closeTrade(t, t.tp, 'Take-profit');
     });
   }
+
+  // Når appen har vært lukket: gå gjennom alle candles siden handelen ble åpnet
+  // og se om stop-loss eller take-profit ble truffet underveis. Treffes begge i
+  // samme candle, regnes det som stop-loss (forsiktig, samme som backtesten).
+  // Bruker 15m-candles (de siste ~7 dagene), eller 4t for eldre handler.
+  let reconciling = false, lastReconcile = 0;
+  async function reconcileTrades() {
+    const open = openTrades();
+    if (!open.length || reconciling) return;
+    reconciling = true; lastReconcile = Date.now();
+    try {
+      const now = Date.now() / 1000;
+      const oldest = Math.min(...open.map(t => t.openedAt));
+      const iv = now - oldest < 7 * 86400 ? 15 : 240;
+      const k = S.demo ? S.candles : await Kraken.candlesPair('XBTEUR', iv);
+      let changed = false;
+      for (const t of open) {
+        for (const c of k) {
+          if (c.t < t.openedAt) continue; // bare candles som startet etter at handelen ble åpnet
+          const hitStop = t.dir === 1 ? c.l <= t.stop : c.h >= t.stop;
+          const hitTp = t.dir === 1 ? c.h >= t.tp : c.l <= t.tp;
+          if (hitStop) { closeTrade(t, t.stop, 'Stop-loss', c.t); changed = true; break; }
+          if (hitTp) { closeTrade(t, t.tp, 'Take-profit', c.t); changed = true; break; }
+        }
+      }
+      if (changed) renderTrades();
+    } catch (e) { console.warn('Kunne ikke sjekke handler mot historikk', e.message); }
+    finally { reconciling = false; }
+  }
+  // Kjør når appen hentes fram igjen (iPhone pauser appen i bakgrunnen).
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastReconcile > 60000) reconcileTrades();
+  });
 
   function renderTrades() {
     const p = S.price;
