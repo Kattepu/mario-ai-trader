@@ -18,6 +18,7 @@ Et trading-dashboard for **BTC/EUR** med valgfri tidsramme: **15m, 1t eller 4t**
 | Risikokalkulator (maks 2 %), simulerte handler, signallogg, backtest | `js/app.js` |
 | Design (mørkt, tilpasset iPhone) | `css/style.css` |
 | Demodata når Kraken ikke kan nås | `js/demo.js` |
+| App-modus: virker uten nett, melding om ny versjon | `sw.js` |
 
 ### Slik bestemmer analysen seg
 
@@ -74,6 +75,11 @@ node tests/run-tests.js          # kjører de automatiske testene
 - [ ] Trykk **Simuler handel…** og godkjenn. Handelen dukker opp under *Simulerte handler*.
 - [ ] Trykk **Kjør backtest** for å se hvordan strategien ville gjort det de siste ~7 dagene.
 
+### Når du endrer koden
+Appen lagrer filene sine på telefonen. Etter en endring må du øke `VERSION` øverst i `sw.js` (f.eks. `v1.2` → `v1.3`). Da viser appen «En ny versjon av appen er klar» med en **Oppdater**-knapp.
+
+**Uten nett:** Appen åpnes fortsatt og viser sist lagrede priser med et gult varsel. Når nettet er tilbake, oppdaterer den seg selv innen ett minutt.
+
 ---
 
 ## Plan for videre utvikling (steg for steg)
@@ -82,6 +88,7 @@ node tests/run-tests.js          # kjører de automatiske testene
 |---|---|---|
 | 1 | Offentlig data, chart, indikatorer, analyse, risikokalkulator, papirhandel, logg, backtest | ✅ v1 |
 | 1b | Valg av tidsramme (15m / 1t / 4t), egen signallogg per tidsramme | ✅ |
+| 1c | Fullverdig web-app: oppstartsskjerm, åpnes uten nett med sist lagrede data, melding når ny versjon er klar | ✅ |
 | 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
 | 3 | Varsler på iPhone når det kommer BUY/SELL (krever en liten server, f.eks. Cloudflare Worker) | |
 | 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |

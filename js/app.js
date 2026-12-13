@@ -23,6 +23,7 @@
   const TF = TFM * 60; // sekunder per candle
   const TF_NAME = { 15: '15m', 60: '1t', 240: '4t' }[TFM];
   const LOGKEY = TFM === 15 ? 'log' : 'log-' + TFM; // egen logg per tidsramme
+  const CANDLEKEY = 'candles-' + TFM; // lagrede candles for bruk uten nett
   Kraken.setTimeframe(TFM);
 
   const S = {
@@ -64,24 +65,46 @@
   async function start() {
     const wantDemo = location.hash === '#demo';
     if (!wantDemo) {
+      let ok = true;
       try {
         const { candles, source } = await Kraken.loadCandles();
         S.candles = candles;
-        S.price = candles[candles.length - 1].c;
+        saveCandles();
         console.log('Candles fra Kraken via', source, candles.length);
+      } catch (e) {
+        console.warn('Kraken utilgjengelig:', e);
+        const saved = store.get(CANDLEKEY, null);
+        if (saved && saved.candles && saved.candles.length) {
+          // Uten nett: vis sist lagrede data, men tydelig merket.
+          S.candles = saved.candles; S.stale = true;
+          banner(`Ingen kontakt med Kraken. Viser lagrede data fra ${time(saved.saved)}. Ikke ta beslutninger på dette – appen oppdaterer seg selv når nettet er tilbake.`);
+        } else {
+          ok = false;
+          banner(`Fikk ikke kontakt med Kraken (${e.message}). Viser demodata – signalene er IKKE ekte.`);
+          startDemo();
+        }
+      }
+      if (ok) {
+        S.price = S.candles[S.candles.length - 1].c;
         Kraken.live({ onTicker, onCandle: mergeCandle, onStatus: setStatus });
         setInterval(refresh, 60000);
         setInterval(() => { if (!S.wsLive) Kraken.tickerRest().then(onTicker).catch(() => {}); }, 15000);
         Kraken.tickerRest().then(onTicker).catch(() => {});
-      } catch (e) {
-        console.warn('Kraken utilgjengelig:', e);
-        banner(`Fikk ikke kontakt med Kraken (${e.message}). Viser demodata – signalene er IKKE ekte.`);
-        startDemo();
       }
     } else { banner('Demomodus: tilfeldig genererte priser. Signalene er IKKE ekte.'); startDemo(); }
     backfillLog();
     runAnalysis(true);
     render();
+    hideSplash();
+  }
+
+  // Lagre siste candles på telefonen, så appen har noe å vise uten nett.
+  function saveCandles() { store.set(CANDLEKEY, { saved: Math.floor(Date.now() / 1000), candles: S.candles.slice(-720) }); }
+
+  function hideSplash() {
+    const s = $('splash'); if (!s) return;
+    s.classList.add('gone');
+    setTimeout(() => s.remove(), 400);
   }
 
   function startDemo() {
@@ -94,7 +117,9 @@
   async function refresh() {
     try {
       const { candles } = await Kraken.loadCandles();
-      S.candles = candles; schedule();
+      S.candles = candles; saveCandles();
+      if (S.stale) { S.stale = false; $('banner').hidden = true; runAnalysis(true); }
+      schedule();
     } catch (e) { console.warn('Oppdatering feilet', e.message); }
   }
 
@@ -390,6 +415,25 @@
       location.reload();
     });
   });
+
+  // ---------- app-modus: virker uten nett + melding om ny versjon ----------
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const notify = w => {
+        $('update').hidden = false;
+        $('update-btn').onclick = () => { $('update-btn').textContent = 'Oppdaterer…'; w.postMessage('skip'); };
+      };
+      if (reg.waiting && navigator.serviceWorker.controller) notify(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) notify(w); });
+      });
+      setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(e => console.warn('Service worker ble ikke registrert', e));
+  }
 
   renderRisk();
   renderTrades();
