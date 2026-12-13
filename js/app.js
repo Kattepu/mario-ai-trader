@@ -136,7 +136,7 @@
   // Lagre siste candles på telefonen, så appen har noe å vise uten nett.
   function saveCandles() { store.set(CANDLEKEY, { saved: Math.floor(Date.now() / 1000), candles: S.candles.slice(-720) }); }
 
-  // Oppstartsskjermen («Velkommen tilbake, Mario») vises i minst 2 sekunder.
+  // Oppstartsskjermen («Velkommen tilbake, Super Mario») vises i minst 2 sekunder.
   function hideSplash() {
     const s = $('splash'); if (!s) return;
     setTimeout(() => {
