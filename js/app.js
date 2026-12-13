@@ -485,7 +485,7 @@
   $('bt-btn').addEventListener('click', () => {
     $('bt-out').innerHTML = '<p class="muted small">Regner…</p>';
     setTimeout(() => {
-      const r = Analysis.backtest(closed(), 48, { fee: feeRate() });
+      const r = Analysis.backtest(closed(), 1000, { fee: feeRate() });
       const tr = r.trades, last = tr.slice(-8).reverse();
       $('bt-out').innerHTML = sumBoxes(sumUp(tr), sumUp(tr.filter(t => t.signal === 'BUY')), sumUp(tr.filter(t => t.signal === 'SELL')))
       + (last.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Tid</th><th>Signal</th><th>Inngang</th><th>Utfall</th><th>R</th></tr></thead><tbody>
@@ -510,7 +510,7 @@
           const now = Date.now() / 1000;
           const k = (await Kraken.candlesPair(pair)).filter(c => c.t + TF <= now);
           await wait(30);
-          const tr = Analysis.backtest(k, 48, { fee: feeRate() }).trades;
+          const tr = Analysis.backtest(k, 1000, { fee: feeRate() }).trades;
           all.push(...tr); rows.push([name, sumUp(tr)]);
         } catch (e) { rows.push([name, null]); }
         await wait(900); // vær snill mot Kraken (maks ca. 1 forespørsel i sekundet)

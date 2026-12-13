@@ -9,7 +9,13 @@ const OPTS = JSON.parse(process.argv[3] || '{}');
 const DETAIL = process.argv[4] === 'detaljer';
 const TRAIN = ['XBTEUR', 'ETHEUR', 'SOLEUR', 'XRPEUR', 'ADAEUR'];
 const TEST = ['DOTEUR', 'LINKEUR', 'LTCEUR', 'XDGEUR', 'AVAXEUR'];
-const FEE = 0.004, MAXBARS = 48;
+const FEE = 0.004;
+// Utgangsvalg (ikke en del av analysen): EXIT.tpR = fast mål i R,
+// EXIT.trailAt = start trailing stop når handelen er så mange R i pluss (ingen fast mål),
+// EXIT.maxBars = maks antall candles en handel holdes.
+const EXIT = Object.assign({ tpR: null, trailAt: null, maxBars: 48 }, OPTS.exit || {});
+delete OPTS.exit;
+const MAXBARS = EXIT.maxBars;
 
 // Backtest med ekstra diagnose: hvor langt gikk handelen i riktig retning (MFE)
 // før den ble stoppet, og nådde prisen målet senere likevel?
@@ -19,18 +25,22 @@ function run(k, opts) {
   while (i < k.length - 1) {
     const a = A.analyze(k.slice(0, i + 1), Object.assign({ fee: FEE }, opts));
     if (a.signal === 'WAIT') { i++; continue; }
-    const { entry, stop, tp, dir } = a.levels, risk = Math.abs(entry - stop);
+    const { entry, dir } = a.levels, risk = Math.abs(entry - a.levels.stop);
+    let stop = a.levels.stop;
+    const tp = EXIT.trailAt ? Infinity * dir : EXIT.tpR ? entry + dir * EXIT.tpR * risk : a.levels.tp;
     let outcome = 'open', exit = k[Math.min(i + MAXBARS, k.length - 1)].c, j = i + 1, mfe = 0;
     for (; j < k.length && j <= i + MAXBARS; j++) {
       const c = k[j];
-      if (dir === 1 ? c.l <= stop : c.h >= stop) { outcome = 'loss'; exit = stop; break; }
+      if (dir === 1 ? c.l <= stop : c.h >= stop) { exit = stop; outcome = dir * (exit - entry) > 0 ? 'win' : 'loss'; break; }
       if (dir === 1 ? c.h >= tp : c.l <= tp) { outcome = 'win'; exit = tp; break; }
       mfe = Math.max(mfe, dir * ((dir === 1 ? c.h : c.l) - entry) / risk);
+      // Trailing stop: når handelen har vært +trailAt R, følger stop-loss etter med 1 R avstand.
+      if (EXIT.trailAt && mfe >= EXIT.trailAt) stop = dir === 1 ? Math.max(stop, entry + (mfe - 1) * risk) : Math.min(stop, entry - (mfe - 1) * risk);
     }
     let laterTp = false;
     if (outcome === 'loss') for (let m = j + 1; m < k.length && m <= i + MAXBARS; m++) if (dir === 1 ? k[m].h >= tp : k[m].l <= tp) { laterTp = true; break; }
     const R = (dir * (exit - entry) - FEE * (entry + exit)) / risk;
-    out.push({ t: k[i].t, sig: a.signal, trig: a.trigger, R, outcome, mfe, laterTp, bars: j - i, trend: a.trend, htf: a.htfTrend });
+    out.push({ maxR: mfe, t: k[i].t, sig: a.signal, trig: a.trigger, R, outcome, mfe, laterTp, bars: j - i, trend: a.trend, htf: a.htfTrend });
     i = j + 1;
   }
   return out;
@@ -54,7 +64,8 @@ for (const tf of [60, 240]) for (const p of TRAIN.concat(TEST)) {
   (TRAIN.includes(p) ? groups.trening : groups.kontroll).push(...tr);
 }
 const all = groups.trening.concat(groups.kontroll);
-console.log('opts', JSON.stringify(OPTS));
+console.log('opts', JSON.stringify(OPTS), 'exit', JSON.stringify(EXIT));
+{ const wins = all.filter(t => t.R > 0); console.log(`  snittgevinst ${(wins.reduce((s, t) => s + t.R, 0) / Math.max(1, wins.length)).toFixed(2)} R · største gevinst ${Math.max(0, ...wins.map(t => t.R)).toFixed(2)} R`); }
 console.log('  TRENING  ', f(stats(groups.trening)));
 console.log('  KONTROLL ', f(stats(groups.kontroll)));
 for (const tf of [60, 240]) console.log(`  alle ${tf === 60 ? '1t' : '4t'}   `, f(stats(all.filter(t => t.tf === tf))));

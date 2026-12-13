@@ -92,6 +92,16 @@ Strategien er testet på **10 mynter** (BTC, ETH, SOL, XRP, ADA, DOT, LINK, LTC,
 
 Testet, men ikke tatt i bruk: bredere stop-loss (liten effekt), bare BUY (ustabil), mykere reverseringsregel (ingen effekt).
 
+**Take-profit (v1.11):** Testet uten tidsgrense, slik simulerte handler virker i appen.
+
+| Utgang | Trening | Kontroll | Første halvdel | Andre halvdel |
+|---|---|---|---|---|
+| Mål ved nærmeste motstand (maks 3 R) | +5,1 R | +11,5 R | +1,9 R | +14,7 R |
+| **Fast mål 3 R (ny standard)** | **+7,6 R** | **+15,0 R** | **+3,9 R** | **+18,7 R** |
+| Trailing stop etter +2 R | +9,2 R | +9,5 R | +0,5 R | +18,2 R |
+
+Analysen krever fortsatt minst 1:1,5 etter gebyrer fram til nærmeste motstand før den gir signal. Den sier fra hvis en motstand ligger før målet.
+
 **Ærlige forbehold:** Testperioden er kort (~120 dager på 4t, ~30 dager på 1t), og markedet falt mye i den. 22 av 26 signaler var SELL, og det meste av gevinsten kom i andre halvdel av perioden. Papirhandel fremover er den egentlige testen.
 
 Gjenta forskningen:
@@ -121,6 +131,7 @@ Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivi
 | 1c | Fullverdig web-app: oppstartsskjerm, åpnes uten nett med sist lagrede data, melding når ny versjon er klar | ✅ |
 | 1d | Push-varsler til iPhonen ved BUY/SELL på 1t og 4t (GitHub Actions) | ✅ |
 | 1e | Strategiforskning på 10 mynter: trendfiltre, «Test på 10 mynter» i appen | ✅ |
+| 1f | Take-profit = 3 R (testet mot trailing stop) | ✅ |
 | 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
 | 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |
 | 5 | Ekte ordre via Kraken API: nøkkel **uten uttaksrett**, kun på serveren, og hver ordre krever din godkjenning i appen | Bare hvis steg 2 viser gode resultater |

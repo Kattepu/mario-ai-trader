@@ -28,6 +28,7 @@
     stopMin: 0.8,        // minste avstand til stop-loss, i ATR
     stopMax: 3,          // største avstand til stop-loss, i ATR
     longOnly: false,     // true = bare BUY (spot)
+    tpR: 3,              // take-profit = 3 × risikoen (testet: bedre enn mål ved nærmeste motstand)
   };
 
   const fmt = n => Math.round(n).toLocaleString('nb-NO');
@@ -178,9 +179,14 @@
       const lvl = next.price - dir * 0.1 * A; // litt foran nivået
       tp = dir === 1 ? Math.min(lvl, entry + 3 * risk) : Math.max(lvl, entry - 3 * risk);
     } else tp = entry + dir * 2.5 * risk;
-    // Risiko/belønning ETTER gebyrer (kjøp + salg). Gebyrer gjør korte mål ulønnsomme.
-    const rr = (Math.abs(tp - entry) - fee * (entry + tp)) / (risk + fee * (entry + stop));
-    res.levels = { entry, stop, tp, rr, dir, fee };
+    // «Rom» = risiko/belønning ETTER gebyrer fram til nærmeste motstand (støtte ved SELL).
+    // Brukes som filter: er det for lite rom, blir det WAIT.
+    const netRR = t => (Math.abs(t - entry) - fee * (entry + t)) / (risk + fee * (entry + stop));
+    const rr = netRR(tp);
+    // Selve målet: fast 3 × risikoen (CFG.tpR). Testet på 10 mynter: bedre enn å selge ved motstanden.
+    const target = O.tpR ? entry + dir * O.tpR * risk : tp;
+    if (O.tpR && next && dir * (next.price - target) < 0) res.reasons.push({ k: 'neu', t: `${dir === 1 ? 'Motstand' : 'Støtte'} ved ${fmt(next.price)} ligger før målet – prisen kan stoppe der.` });
+    res.levels = { entry, stop, tp: target, rr: netRR(target), room: rr, dir, fee };
 
     if (rr >= 2) { points += 1; res.reasons.push({ k: 'pos', t: `God risiko/belønning (1:${d1(rr, 1)}).` }); }
     res.confidence = Math.min(100, Math.round(points / 10 * 100));
