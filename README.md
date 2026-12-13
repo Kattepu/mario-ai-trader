@@ -18,7 +18,8 @@ Et trading-dashboard for **BTC/EUR** med valgfri tidsramme: **15m, 1t eller 4t**
 | Risikokalkulator (maks 2 %), simulerte handler, signallogg, backtest | `js/app.js` |
 | Design (mørkt, tilpasset iPhone) | `css/style.css` |
 | Demodata når Kraken ikke kan nås | `js/demo.js` |
-| App-modus: virker uten nett, melding om ny versjon | `sw.js` |
+| App-modus: virker uten nett, melding om ny versjon, push-varsler | `sw.js` |
+| Automatisk sjekk hvert 15. min + varsel ved BUY/SELL | `notifier/check.js`, `.github/workflows/varsler.yml` |
 
 ### Slik bestemmer analysen seg
 
@@ -80,6 +81,15 @@ Appen lagrer filene sine på telefonen. Etter en endring må du øke `VERSION` �
 
 **Uten nett:** Appen åpnes fortsatt og viser sist lagrede priser med et gult varsel. Når nettet er tilbake, oppdaterer den seg selv innen ett minutt.
 
+### Varsler
+GitHub Actions kjører `notifier/check.js` hvert 15. minutt. Den bruker samme analyse som appen, på 1t og 4t, og sender push-varsel ved nye BUY/SELL-signaler.
+Det trengs to *secrets* i GitHub (**Settings → Secrets and variables → Actions**):
+- `VAPID_PRIVATE_KEY`: privat nøkkel for push. Den ligger aldri i koden.
+- `PUSH_SUBSCRIPTION`: varsel-nøkkelen du kopierer fra appen (kortet **Varsler**).
+
+Test: **Actions → Varsler → Run workflow**. Tidsrammene endres i `.github/workflows/varsler.yml` (`TIMEFRAMES`).
+Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivitet på 60 dager. Da trykker du **Enable workflow** under Actions.
+
 ---
 
 ## Plan for videre utvikling (steg for steg)
@@ -89,8 +99,8 @@ Appen lagrer filene sine på telefonen. Etter en endring må du øke `VERSION` �
 | 1 | Offentlig data, chart, indikatorer, analyse, risikokalkulator, papirhandel, logg, backtest | ✅ v1 |
 | 1b | Valg av tidsramme (15m / 1t / 4t), egen signallogg per tidsramme | ✅ |
 | 1c | Fullverdig web-app: oppstartsskjerm, åpnes uten nett med sist lagrede data, melding når ny versjon er klar | ✅ |
+| 1d | Push-varsler til iPhonen ved BUY/SELL på 1t og 4t (GitHub Actions) | ✅ |
 | 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
-| 3 | Varsler på iPhone når det kommer BUY/SELL (krever en liten server, f.eks. Cloudflare Worker) | |
 | 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |
 | 5 | Ekte ordre via Kraken API: nøkkel **uten uttaksrett**, kun på serveren, og hver ordre krever din godkjenning i appen | Bare hvis steg 2 viser gode resultater |
 

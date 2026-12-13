@@ -7,7 +7,7 @@
  * VIKTIG: Når du endrer en fil i appen, må du øke VERSION under (f.eks. v1.3 → v1.4).
  * Da får telefonen beskjed om at en ny versjon er klar.
  */
-const VERSION = 'v1.2';
+const VERSION = 'v1.3';
 const CACHE = 'mario-trader-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',
@@ -30,6 +30,26 @@ self.addEventListener('activate', e => {
 
 // Appen ber om å bytte til ny versjon når du trykker «Oppdater».
 self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
+
+// ---------- push-varsler (sendes av GitHub Actions, se notifier/check.js) ----------
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Mario AI Trader', {
+    body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+    tag: d.tag, data: { url: d.url || './' },
+  }));
+});
+
+// Trykk på varselet åpner appen (på riktig tidsramme).
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
+    for (const w of ws) if ('navigate' in w) return w.navigate(url).then(x => (x || w).focus());
+    return self.clients.openWindow(url);
+  }));
+});
 
 self.addEventListener('fetch', e => {
   const req = e.request;

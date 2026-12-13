@@ -131,6 +131,23 @@
     <div id="positions"></div>
   </section>
 
+  <section id="varsler" class="card push-card">
+    <h2>Varsler</h2>
+    <p id="push-status" class="muted small">Sjekker…</p>
+    <button id="push-on" class="btn primary" hidden>Slå på varsler</button>
+    <div id="push-setup" hidden>
+      <p class="small">Siste steg: kopier varsel-nøkkelen og lim den inn i GitHub som en <b>secret</b> med navnet <code>PUSH_SUBSCRIPTION</code>.</p>
+      <textarea id="push-sub" readonly rows="4" aria-label="Varsel-nøkkel"></textarea>
+      <div class="btn-row">
+        <button id="push-copy" class="btn">Kopier nøkkel</button>
+        <button id="push-test" class="btn ghost">Test på telefonen</button>
+      </div>
+      <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
+      <button id="push-off" class="btn tiny">Slå av varsler</button>
+    </div>
+    <p class="note">Varsler sendes når analysen gir BUY eller SELL på 1t eller 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
+  </section>
+
   <section id="logg" class="card log-card">
     <div class="card-head"><h2>Signallogg</h2><button id="clear-log" class="btn tiny">Tøm</button></div>
     <p class="muted small">Analysen kjører på hver lukket <span class="tf-name">15m</span>-candle. Utfall sjekkes mot senere candles.</p>
@@ -151,7 +168,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.2 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.3 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 

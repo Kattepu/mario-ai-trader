@@ -18,6 +18,9 @@
     set(k, v) { try { localStorage.setItem('mat.' + k, JSON.stringify(v)); } catch { /* privat modus o.l. */ } },
   };
 
+  // Åpnet fra et varsel (?tf=60): bytt til den tidsrammen.
+  { const q = +new URLSearchParams(location.search).get('tf'); if ([15, 60, 240].includes(q)) store.set('tf', q); }
+
   // Tidsramme (minutter). Lagres, og appen lastes på nytt ved bytte.
   const TFM = [15, 60, 240].includes(store.get('tf', 15)) ? store.get('tf', 15) : 15;
   const TF = TFM * 60; // sekunder per candle
@@ -412,7 +415,7 @@
     b.addEventListener('click', () => {
       if (+b.dataset.tf === TFM) return;
       store.set('tf', +b.dataset.tf);
-      location.reload();
+      location.href = location.pathname; // last på nytt uten ?tf fra et varsel
     });
   });
 
@@ -434,6 +437,69 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     }).catch(e => console.warn('Service worker ble ikke registrert', e));
   }
+
+  // ---------- push-varsler ----------
+  // Offentlig nøkkel (trygg å vise). Den private ligger bare i GitHub secrets.
+  const VAPID_PUBLIC = 'BJLXTMDgB0on8E_XNMSG1-MW-_U6JFQfMCvSWQGqqgyTgzAolgQHztYfUBmN41f8541SPq2MEe4RGHCbkh_hh5A';
+  const b64u = s => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+
+  async function pushInit() {
+    const st = $('push-status');
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      st.textContent = standalone
+        ? 'Denne telefonen støtter ikke varsler. Det krever iOS 16.4 eller nyere.'
+        : 'På iPhone virker varsler bare når appen er åpnet fra Hjem-skjermen. Trykk Del → Legg til på Hjem-skjerm, og åpne appen derfra.';
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) return showSub(sub);
+    $('push-setup').hidden = true;
+    $('push-on').hidden = false;
+    st.textContent = Notification.permission === 'denied'
+      ? 'Varsler er blokkert. Slå dem på i iPhone-innstillinger → Varslinger → Mario Trader.'
+      : 'Varsler er av.';
+  }
+
+  function showSub(sub) {
+    $('push-on').hidden = true;
+    $('push-setup').hidden = false;
+    $('push-status').innerHTML = '<b class="up">Varsler er slått på for denne telefonen.</b>';
+    $('push-sub').value = JSON.stringify(sub);
+  }
+
+  $('push-on').addEventListener('click', async () => {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { $('push-status').textContent = 'Du sa nei til varsler. Du kan endre det i iPhone-innstillinger → Varslinger → Mario Trader.'; return; }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
+      showSub(sub);
+    } catch (e) { $('push-status').textContent = 'Kunne ikke slå på varsler: ' + e.message; }
+  });
+
+  $('push-copy').addEventListener('click', async () => {
+    const t = $('push-sub');
+    try { await navigator.clipboard.writeText(t.value); }
+    catch { t.focus(); t.select(); document.execCommand && document.execCommand('copy'); }
+    $('push-copy').textContent = 'Kopiert ✓';
+    setTimeout(() => { $('push-copy').textContent = 'Kopier nøkkel'; }, 2500);
+  });
+
+  $('push-test').addEventListener('click', async () => {
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification('Testvarsel', { body: 'Varsler virker på denne telefonen.', icon: 'icons/icon-192.png', tag: 'lokal-test' });
+  });
+
+  $('push-off').addEventListener('click', async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+    pushInit();
+  });
+
+  pushInit().catch(e => { $('push-status').textContent = 'Varsler: ' + e.message; });
 
   renderRisk();
   renderTrades();
