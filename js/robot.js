@@ -144,17 +144,33 @@
     } catch (e) { $('rb-dlg-body').insertAdjacentHTML('beforeend', `<p class="dn">${esc(e.message)}</p>`); $('rb-go').disabled = false; }
   }
 
-  async function refresh() {
-    if (!R.url || !R.key) { R.status = null; renderCard(); return; }
-    try { R.status = await api('/status', {}); } catch (e) { R.status = { feil: e.message }; }
-    renderCard();
+  // Adressen til serveren (skrevet av GitHub). ?t= hindrer at en gammel kopi brukes.
+  async function loadConfig() {
+    try { const c = await (await fetch('ordre-config.json?t=' + Date.now(), { cache: 'no-store' })).json(); R.url = (c && c.url) || R.url || ''; } catch { /* beholder forrige */ }
+  }
+  let busy = false;
+  async function refresh(manual) {
+    if (busy) return;
+    busy = true;
+    const b = $('rb-refresh');
+    if (manual === true && b) { b.disabled = true; b.textContent = 'Oppdaterer…'; }
+    try {
+      if (!R.url) await loadConfig();
+      if (!R.url || !R.key) { R.status = null; return; }
+      try { R.status = await api('/status', {}); } catch (e) { R.status = { feil: e.message }; }
+    } finally {
+      busy = false;
+      if (b) { b.disabled = false; b.textContent = 'Oppdater'; }
+      renderCard();
+      if (manual === true && R.ctx) R.ctx.toast(R.status && !R.status.feil ? 'Roboten er oppdatert ✓' : !R.url ? 'Fant ikke serveren ennå – prøv igjen om et par minutter.' : !R.key ? 'Lag ordre-nøkkelen først.' : 'Fikk ikke kontakt med serveren.');
+    }
   }
 
   // ---------- oppstart ----------
   async function init(ctx) {
     R.ctx = ctx;
     try { R.key = await idbGet('ordre'); } catch { R.key = null; }
-    try { const c = await (await fetch('ordre-config.json', { cache: 'no-store' })).json(); R.url = (c && c.url) || ''; } catch { R.url = ''; }
+    await loadConfig();
     $('rb-make').addEventListener('click', async () => {
       const a = $('rb-pin1').value.trim(), b = $('rb-pin2').value.trim();
       if (!/^\d{4,8}$/.test(a)) { $('rb-msg').textContent = 'PIN må være 4–8 siffer.'; return; }
@@ -186,7 +202,7 @@
     $('rb-ok').addEventListener('change', e => { $('rb-go').disabled = !e.target.checked; });
     $('rb-go').addEventListener('click', send);
     $('rb-cancel').addEventListener('click', () => $('rb-dlg').close());
-    $('rb-refresh').addEventListener('click', refresh);
+    $('rb-refresh').addEventListener('click', () => refresh(true));
     renderCard();
     refresh();
     setInterval(() => { if (!document.hidden && R.status && R.status.handler && R.status.handler.some(h => h.status !== 'lukket')) refresh(); }, 60000);
