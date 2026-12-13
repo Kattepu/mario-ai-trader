@@ -118,11 +118,24 @@ Analysen krever fortsatt minst 1:1,5 etter gebyrer fram til nærmeste motstand f
 
 **Ærlige forbehold:** Testperioden er kort (~120 dager på 4t, ~30 dager på 1t), og markedet falt mye i den. 22 av 26 signaler var SELL, og det meste av gevinsten kom i andre halvdel av perioden. Papirhandel fremover er den egentlige testen.
 
+**Inngang på 15m etter 4t-signal (testet, ikke tatt i bruk):** 4t-signalet ga retning, stop-loss og mål. 15m ble brukt til å vente på en bedre inngangspris i opptil 24 timer. 15m-candles ble bygget av enkelthandler fra Kraken (`tools/inngang15m.js`).
+
+| Inngang | Handler | Alle | Trening | Kontroll | 1. halvdel | 2. halvdel |
+|---|---|---|---|---|---|---|
+| **Kjøp ved signalet (dagens)** | 19/19 | **+21,3 R** | **+6,3 R** | **+15,0 R** | +5,2 R | **+16,2 R** |
+| Limit 0,25 ATR bedre | 17/19 | +18,1 R | +4,5 R | +13,6 R | +6,5 R | +11,6 R |
+| Limit 0,5 ATR bedre | 14/19 | +15,0 R | +6,3 R | +8,7 R | +1,6 R | +13,4 R |
+| Limit 1 ATR bedre | 11/19 | +12,5 R | +1,4 R | +11,1 R | +3,9 R | +8,6 R |
+| 15m-tilbakefall + snu | 16/19 | +17,1 R | +5,1 R | +12,0 R | +4,6 R | +12,5 R |
+
+Bedre pris ga mer per handel, men de beste handlene kom aldri tilbake til den bedre prisen og ble misset. Det kostet mer enn det ga.
+
 Gjenta forskningen:
 ```bash
 node tools/hent-data.js data
 node tools/forskning.js data '{}' detaljer                  # dagens strategi
 node tools/forskning.js data '{"htf":false}'                 # uten trendfilter på høyere tidsramme
+NODE_USE_ENV_PROXY=1 node tools/inngang15m.js                # 15m-inngang etter 4t-signal (tar noen minutter)
 ```
 I appen: **Test på 10 mynter** under *Test strategien på historikk*.
 
@@ -146,6 +159,7 @@ Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivi
 | 1d | Push-varsler til iPhonen ved BUY/SELL på 1t og 4t (GitHub Actions) | ✅ |
 | 1e | Strategiforskning på 10 mynter: trendfiltre, «Test på 10 mynter» i appen | ✅ |
 | 1f | Take-profit = 3 R (testet mot trailing stop) | ✅ |
+| 1j | Testet 15m-inngang etter 4t-signal: dagens inngang er best | ✅ |
 | 1i | Claude-chat via egen server (Cloudflare Worker), innebygd assistent som reserve | ✅ |
 | 1h | Mario AI chat-assistent i AI-fanen; AI-analysen tilbake på Hjem | ✅ |
 | 1g | 5 faner (Hjem, AI, Skanner, Journal, Innstillinger), markedsskanner for 10 mynter og AI-radar med varsler | ✅ |
