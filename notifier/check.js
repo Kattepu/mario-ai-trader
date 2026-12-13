@@ -2,9 +2,12 @@
  * Mario AI Trader – varsler
  * --------------------------------
  * Kjøres automatisk av GitHub Actions (se .github/workflows/varsler.yml).
- * 1. Henter offentlige BTC/EUR-candles fra Kraken for hver tidsramme.
+ * 1. Henter offentlige candles fra Kraken for 10 mynter (js/coins.js) og hver tidsramme.
  * 2. Kjører NØYAKTIG samme analyse som appen (js/analysis.js).
- * 3. Sender push-varsel til iPhonen hvis siste lukkede candle gir BUY eller SELL.
+ * 3. Sender push-varsel til iPhonen når:
+ *    - analysen gir BUY eller SELL (alle tidsrammer i TIMEFRAMES), eller
+ *    - AI-radaren ser noe verdt å følge med på (bare RADAR_TF, samlet i ÉTT varsel):
+ *      RSI under 30/over 70, brudd med volum, kraftig volum, trendskifte, oppsett som nærmer seg.
  * Den handler ALDRI. Den sender bare et varsel.
  *
  * Hemmelighet (GitHub → Settings → Secrets and variables → Actions):
@@ -17,17 +20,21 @@ const fs = require('fs');
 const path = require('path');
 const webpush = require('web-push');
 const A = require('../js/analysis.js');
+const COINS = require('../js/coins.js');
 
 const APP_URL = 'https://kattepu.github.io/mario-ai-trader/';
 const TIMEFRAMES = (process.env.TIMEFRAMES || '60,240').split(',').map(Number);
 const FEE = parseFloat(process.env.FEE || '0.004');
+const RADAR_TF = (process.env.RADAR_TF || '240').split(',').filter(Boolean).map(Number);
+const RADAR_KINDS = (process.env.RADAR_KINDS || 'setup,breakout,trend,volume,rsi').split(',');
 const TEST = process.env.TEST === 'true';
 const STATE_FILE = path.join(__dirname, 'state.json');
 const NAMES = { 15: '15m', 60: '1t', 240: '4t' };
-const fmt = n => Math.round(n).toLocaleString('nb-NO');
+const fmt = A.fmt;
+const wait = ms => new Promise(r => setTimeout(r, ms));
 
-async function candles(tf) {
-  const r = await fetch(`https://api.kraken.com/0/public/OHLC?pair=XBTEUR&interval=${tf}`);
+async function candles(pair, tf) {
+  const r = await fetch(`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=${tf}`);
   const j = await r.json();
   if (j.error && j.error.length) throw new Error(j.error.join(', '));
   const key = Object.keys(j.result).find(k => k !== 'last');
@@ -69,35 +76,63 @@ async function send(payload) {
 
 (async () => {
   const state = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) : {};
+  // Gammelt format (bare BTC): { "60": tid } → { "XBTEUR-60": tid }
+  for (const k of Object.keys(state)) if (/^\d+$/.test(k)) { state['XBTEUR-' + k] = state[k]; delete state[k]; }
   const now = Date.now() / 1000;
   const summary = [];
-  let failed = false;
+  let errors = 0, total = 0;
 
   for (const tf of TIMEFRAMES) {
     const name = NAMES[tf] || tf + 'm';
-    try {
-      const closed = (await candles(tf)).filter(k => k.t + tf * 60 <= now); // bare lukkede candles
-      const a = A.analyze(closed, { fee: FEE });
-      const last = closed[closed.length - 1];
-      const age = now - (a.time + tf * 60); // sekunder siden candlen lukket
-      console.log(`${name}: ${a.signal} (${a.confidence} %), pris ${fmt(last.c)}, candle lukket for ${Math.round(age / 60)} min siden`);
-      summary.push(`${name}: ${a.signal} (${a.confidence} %)`);
+    const radar = [];
+    for (const coin of COINS) {
+      total++;
+      try {
+        const closed = (await candles(coin.pair, tf)).filter(k => k.t + tf * 60 <= now); // bare lukkede candles
+        const ev = A.events(closed, { fee: FEE });
+        const a = A.analyze(closed, { fee: FEE });
+        const age = now - (a.time + tf * 60); // sekunder siden candlen lukket
+        const fresh = age < Math.max(tf * 60, 2700);
+        console.log(`${name} ${coin.name}: ${a.signal} (${a.confidence} %) · radar: ${ev.map(e => e.short).join(', ') || '–'}${fresh ? '' : ' (gammel candle)'}`);
+        if (coin.pair === 'XBTEUR') summary.push(`BTC ${name}: ${a.signal}`);
 
-      // Varsle bare om NYE signaler (ikke samme candle to ganger, og ikke gamle signaler).
-      const fresh = age < Math.max(tf * 60, 2700);
-      if (a.signal !== 'WAIT' && fresh && state[tf] !== a.time) {
-        const L = a.levels;
-        await send({
-          title: `${a.signal} BTC/EUR (${name}) · ${a.confidence} %`,
-          body: `Inngang ${fmt(L.entry)} · Stop-loss ${fmt(L.stop)} · Take-profit ${fmt(L.tp)} · R/R 1:${L.rr.toFixed(1).replace('.', ',')}. Kontroller i appen før du godkjenner.`,
-          url: `${APP_URL}?tf=${tf}`,
-          tag: `signal-${tf}-${a.time}`,
-        });
-        state[tf] = a.time;
+        // 1) Ekte signal: eget varsel, bare én gang per candle.
+        const key = `${coin.pair}-${tf}`;
+        if (a.signal !== 'WAIT' && fresh && state[key] !== a.time) {
+          const L = a.levels;
+          await send({
+            title: `${a.signal} ${coin.name}/EUR (${name}) · ${a.confidence} %`,
+            body: `Inngang ${fmt(L.entry)} · Stop-loss ${fmt(L.stop)} · Take-profit ${fmt(L.tp)} · R/R 1:${L.rr.toFixed(1).replace('.', ',')}. Kontroller i appen før du godkjenner.`,
+            url: coin.pair === 'XBTEUR' ? `${APP_URL}?tf=${tf}` : `${APP_URL}?tab=skanner&stf=${tf}`,
+            tag: `signal-${key}-${a.time}`,
+          });
+          state[key] = a.time;
+        }
+
+        // 2) Radar: samles og sendes som ett varsel etterpå.
+        if (RADAR_TF.includes(tf) && fresh) {
+          const seenKey = `radar-${key}`, seen = state[seenKey] || {};
+          const list = A.quiet(ev.filter(e => e.kind !== 'signal' && RADAR_KINDS.includes(e.kind)), seen, tf * 60);
+          if (Object.keys(seen).length) state[seenKey] = seen;
+          list.forEach(e => radar.push(Object.assign({ coin: coin.name }, e)));
+        }
+      } catch (e) {
+        errors++;
+        console.log(`${name} ${coin.name}: FEIL – ${e.message}`);
       }
-    } catch (e) {
-      failed = true;
-      console.log(`${name}: FEIL – ${e.message}`);
+      await wait(1100); // Kraken tillater ca. 1 forespørsel i sekundet
+    }
+
+    if (radar.length) {
+      radar.sort((x, y) => y.prio - x.prio);
+      const lines = radar.slice(0, 5).map(e => `${e.dir > 0 ? '▲' : e.dir < 0 ? '▼' : '•'} ${e.coin}: ${e.short}`);
+      if (radar.length > 5) lines.push(`+ ${radar.length - 5} til i appen`);
+      await send({
+        title: `AI-radar ${name}: ${radar.length} ting å følge med på`,
+        body: lines.join('\n') + '\nIkke kjøpssignaler – se Skanner i appen.',
+        url: `${APP_URL}?tab=skanner&stf=${tf}`,
+        tag: `radar-${tf}-${Math.floor(now / (tf * 60))}`,
+      });
     }
   }
 
@@ -107,9 +142,9 @@ async function send(payload) {
       body: `Varsler virker! Nå: ${summary.join(' · ') || 'ingen data'}`,
       url: APP_URL, tag: 'test',
     });
-    if (!ok) failed = true;
+    if (!ok) errors = total;
   }
 
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n');
-  if (failed) process.exitCode = 1;
+  if (errors > total / 2) process.exitCode = 1; // mange feil = noe er galt (én mynt som feiler er greit)
 })();

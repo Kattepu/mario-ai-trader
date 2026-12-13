@@ -22,7 +22,7 @@ body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   overflow-x: clip;
-  padding: 0 env(safe-area-inset-right) calc(70px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) calc(76px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
 h1, h2, h3 { margin: 0; font-weight: 600; }
 h2 { font-size: 16px; }
@@ -66,10 +66,7 @@ h3 { font-size: 13px; color: var(--muted); font-weight: 500; margin: 14px 0 6px;
 .card > h2 { margin-bottom: 10px; }
 @media (min-width: 980px) {
   .grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
-  .chart-card { grid-column: 1; grid-row: 1 / span 2; }
-  .signal-card { grid-column: 2; grid-row: 1 / span 2; }
-  .tabs { display: none !important; }
-  body { padding-bottom: 0; }
+  .chart-card { grid-column: 1; grid-row: 1 / span 3; }
 }
 
 /* ---------- chart ---------- */
@@ -222,15 +219,64 @@ code { font-size: 12px; background: var(--panel2); padding: 1px 5px; border-radi
 .update { margin: 10px 16px 0; padding: 8px 8px 8px 12px; border-radius: 10px; background: #241b4d; color: #d9ceff; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .update .btn { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-/* ---------- bunnmeny (mobil) ---------- */
+/* ---------- faner nederst ---------- */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: rgba(13, 15, 20, .95); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
-.tabs a { color: var(--muted); text-decoration: none; text-align: center; font-size: 13px; font-weight: 500; padding: 14px 0; }
-.tabs a:active { color: var(--ink); }
+.tabs button {
+  position: relative; background: none; border: 0; color: var(--muted); cursor: pointer;
+  font: 500 11px/1.2 Inter, system-ui, sans-serif; padding: 9px 0 10px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; -webkit-tap-highlight-color: transparent;
+}
+.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tabs button.on { color: var(--ink); }
+.tabs button.on svg { stroke: var(--accent); }
+.tabs .dot { position: absolute; top: 6px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+/* ---------- hjem: AI-signal og radar ---------- */
+.mini-row { display: flex; gap: 14px; align-items: center; }
+.mini-row .signal { width: 92px; height: 64px; font-size: 22px; }
+.mini-txt { flex: 1; min-width: 0; }
+.mini-txt p { margin: 2px 0 0; }
+.radar-list, .scan-list { display: grid; gap: 8px; margin-top: 8px; }
+.ev { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start; background: var(--panel2); border-radius: 10px; padding: 9px 11px; font-size: 14px; }
+.ev .ic { grid-row: span 2; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; font-weight: 700; background: rgba(141, 107, 255, .15); color: #b9a6ff; }
+.ev .ic.up { background: rgba(34, 192, 138, .14); color: var(--up); }
+.ev .ic.dn { background: rgba(242, 84, 91, .14); color: var(--down); }
+.ev b { font-weight: 600; }
+.ev small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.empty { color: var(--muted); font-size: 14px; background: var(--panel2); border-radius: 10px; padding: 12px; }
+
+/* ---------- skanner ---------- */
+.coin { background: var(--panel2); border-radius: 12px; padding: 10px 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.coin-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.coin-name b { font-size: 16px; }
+.coin-name span { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.coin-px { font-size: 14px; font-variant-numeric: tabular-nums; }
+.coin-px .chg { margin-left: 6px; font-size: 12.5px; }
+.coin-sig { grid-row: span 2; text-align: right; }
+.coin-sig .tag { display: inline-block; font-size: 13px; padding: 4px 10px; }
+.coin-sig small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+.coin-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.coin-meta .chip { font-size: 11.5px; padding: 2px 8px; background: var(--panel); }
+.coin-meta .chip.hot { color: #ffd978; background: rgba(240, 180, 41, .12); }
+.coin-ev { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.evtag { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: rgba(141, 107, 255, .16); color: #c9bbff; }
+.evtag.up { background: rgba(34, 192, 138, .14); color: var(--up); }
+.evtag.dn { background: rgba(242, 84, 91, .14); color: var(--down); }
+.coin-more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.coin-more .plan { margin-top: 6px; }
+.coin-more .reasons { margin: 6px 0 0; }
+.coin.sig-BUY { box-shadow: inset 3px 0 0 var(--up); }
+.coin.sig-SELL { box-shadow: inset 3px 0 0 var(--down); }
+.scan-card .bar { padding: 0 0 6px; }
+.progress { height: 3px; background: var(--panel2); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+.progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
+
 .foot { text-align: center; color: var(--muted); font-size: 12px; padding: 10px 16px 24px; }
 .foot p { margin: 4px 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spin { animation: none; } }

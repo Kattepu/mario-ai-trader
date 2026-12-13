@@ -232,6 +232,7 @@
     $('reasons').innerHTML = a.reasons.map(r => `<li class="${r.k}">${esc(r.t)}</li>`).join('');
     $('watch-wrap').hidden = !a.watch.length;
     $('watch').innerHTML = a.watch.map(w => `<li class="neu">${esc(w)}</li>`).join('');
+    renderMini(a);
 
     const I = a.ind;
     if (!I.rsi) { $('stats').innerHTML = ''; return; }
@@ -359,6 +360,7 @@
     $('r-dir').value = String(L.dir);
     $('r-entry').value = L.entry.toFixed(1); $('r-stop').value = L.stop.toFixed(1); $('r-tp').value = L.tp.toFixed(1);
     renderRisk();
+    showView('journal', false);
     $('risiko').scrollIntoView({ behavior: 'smooth' });
   });
 
@@ -496,8 +498,7 @@
   });
 
   // Samme strategi på 10 store mynter: mer testdata = sikrere svar.
-  const COINS = [['XBTEUR', 'BTC'], ['ETHEUR', 'ETH'], ['SOLEUR', 'SOL'], ['XRPEUR', 'XRP'], ['ADAEUR', 'ADA'],
-    ['DOTEUR', 'DOT'], ['LINKEUR', 'LINK'], ['LTCEUR', 'LTC'], ['XDGEUR', 'DOGE'], ['AVAXEUR', 'AVAX']];
+  const COINS = window.COINS.map(c => [c.pair, c.name]); // js/coins.js
   const wait = ms => new Promise(r => setTimeout(r, ms));
   $('bt-multi').addEventListener('click', async () => {
     const btn = $('bt-multi'); btn.disabled = true; $('bt-btn').disabled = true;
@@ -643,7 +644,177 @@
 
   pushInit().catch(e => { $('push-status').textContent = 'Varsler: ' + e.message; });
 
+  // ---------- faner ----------
+  const VIEWS = ['hjem', 'ai', 'skanner', 'journal', 'innstillinger'];
+  let view = 'hjem', booted = false;
+  function showView(v, top = true) {
+    view = VIEWS.includes(v) ? v : 'hjem';
+    document.querySelectorAll('main [data-view]').forEach(el => { el.hidden = el.dataset.view !== view; });
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === view));
+    if (top) window.scrollTo(0, 0);
+    if (view === 'skanner') $('scan-dot').hidden = true;
+    if (view === 'skanner' || view === 'hjem') booted ? maybeScan() : setTimeout(maybeScan, 2500); // vent litt ved oppstart (snilt mot Kraken)
+    booted = true;
+  }
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showView(b.dataset.tab)));
+  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showView(b.dataset.go)));
+
+  // ---------- AI-signal på Hjem ----------
+  function renderMini(a) {
+    const sig = $('mini-signal');
+    sig.textContent = a.signal; sig.className = 'signal ' + a.signal.toLowerCase();
+    $('mini-conf').textContent = `Sikkerhet ${a.confidence} %` + (a.candidate ? ` · nesten ${a.candidate}` : '');
+    const first = a.reasons.find(r => r.k !== 'neu') || a.reasons[0];
+    $('mini-why').textContent = a.signal === 'WAIT' ? (a.watch[0] || (first && first.t) || '') : (first ? first.t : '');
+    $('mini-at').textContent = 'Lukket ' + time(a.time);
+    const L = a.levels, show = a.signal !== 'WAIT' && L;
+    $('mini-plan').hidden = !show;
+    if (show) $('mini-plan').innerHTML = `<div><span>Inngang</span><b>${eur(L.entry)}</b></div><div><span>Stop-loss</span><b class="dn">${eur(L.stop)}</b></div>`
+      + `<div><span>Take-profit</span><b class="up">${eur(L.tp)}</b></div><div><span>Risiko/belønning</span><b>1 : ${num(L.rr, 2)}</b></div>`;
+  }
+
+  // ---------- markedsskanner + AI-radar ----------
+  // Henter offentlige candles for hver mynt (én om gangen, snilt mot Kraken),
+  // kjører samme analyse som for BTC, og ser etter radar-hendelser på de
+  // 3 siste lukkede candlene.
+  const TFN = { 60: '1t', 240: '4t' }, HTFN = { 60: '4t', 240: '1d' };
+  const qp = new URLSearchParams(location.search);
+  let STF = +qp.get('stf') || store.get('stf', 240);
+  if (!TFN[STF]) STF = 240;
+  store.set('stf', STF);
+  const SC = { busy: false, data: store.get('scan-' + STF, null), open: null };
+  const fp = n => Analysis.fmt(n);
+  const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'akkurat nå' : m < 60 ? `${m} min siden` : time(ms / 1000); };
+  const hrs = (t, last) => `${Math.round((last - t) / 3600)} t siden`;
+  const arrow = t => t === 'bullish' ? '↑' : t === 'bearish' ? '↓' : '→';
+  const trCls = t => t === 'bullish' ? 'bull' : t === 'bearish' ? 'bear' : '';
+  const dirCls = d => d > 0 ? 'up' : d < 0 ? 'dn' : '';
+
+  async function scan() {
+    if (SC.busy) return;
+    SC.busy = true; $('scan-btn').disabled = true;
+    const tf = STF, step = tf * 60, rows = [], list = window.COINS;
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        $('scan-at').innerHTML = `Skanner ${esc(c.name)} (${i + 1}/${list.length})…<div class="progress"><i style="width:${(i + 1) / list.length * 100}%"></i></div>`;
+        try {
+          const all = await Kraken.candlesPair(c.pair, tf);
+          const now = Date.now() / 1000, cl = all.filter(k => k.t + step <= now);
+          const memo = {}, opts = { fee: feeRate(), memo };
+          let ev = [];
+          for (let j = 0; j < 3; j++) ev.push(...Analysis.events(cl.slice(0, cl.length - j), opts));
+          const a = memo[cl.length] || Analysis.analyze(cl, opts);
+          // samme type hendelse vises bare én gang (den nyeste)
+          const seen = new Set();
+          ev = ev.sort((x, y) => y.t - x.t || y.prio - x.prio).filter(e => { const k = e.kind + e.dir; if (seen.has(k)) return false; seen.add(k); return true; });
+          const price = all[all.length - 1].c, back = all[all.length - 1 - Math.round(86400 / step)];
+          rows.push({
+            pair: c.pair, name: c.name, full: c.full, price, chg: back ? (price - back.c) / back.c * 100 : null,
+            signal: a.signal, conf: a.confidence, candidate: a.candidate || null, trend: a.trend, htf: a.htfTrend,
+            rsi: a.ind.rsi, vol: a.ind.volRatio, levels: a.levels, reasons: a.reasons.slice(0, 6), watch: a.watch, ev, t: a.time,
+          });
+        } catch (e) { rows.push({ pair: c.pair, name: c.name, full: c.full, error: true }); }
+        if (i < list.length - 1) await wait(700); // maks ca. 1 forespørsel i sekundet
+      }
+      if (rows.some(r => !r.error)) {
+        SC.data = { at: Date.now(), tf, rows };
+        store.set('scan-' + tf, SC.data);
+        const hot = rows.some(r => !r.error && (r.signal !== 'WAIT' || r.ev.some(e => e.t === r.t && e.prio >= 4)));
+        if (hot && view !== 'skanner') $('scan-dot').hidden = false;
+      }
+    } finally {
+      SC.busy = false; $('scan-btn').disabled = false;
+      if (tf === STF) { renderScan(); renderRadar(); } else maybeScan();
+    }
+  }
+
+  function maybeScan() {
+    const d = SC.data;
+    if (!d || d.tf !== STF || Date.now() - d.at > 10 * 60 * 1000) scan();
+  }
+
+  const rank = r => r.error ? -1 : r.signal !== 'WAIT' ? 100 + r.conf
+    : 10 * Math.max(0, ...r.ev.filter(e => e.t === r.t).map(e => e.prio)) + (r.candidate ? 5 : 0) + r.conf / 20;
+
+  function renderScan() {
+    const d = SC.data;
+    if (SC.busy) return;
+    if (!d || d.tf !== STF) { $('scan-out').innerHTML = '<div class="empty">Ingen skanning ennå. Trykk «Skann nå».</div>'; $('scan-at').textContent = ''; return; }
+    $('scan-at').textContent = `${TFN[d.tf]} · ${ago(d.at)}`;
+    $('scan-out').innerHTML = d.rows.slice().sort((a, b) => rank(b) - rank(a)).map(r => r.error
+      ? `<div class="coin"><div class="coin-name"><b>${esc(r.name)}</b><span>${esc(r.full)}</span></div><p class="muted small">Kunne ikke hentes nå.</p></div>`
+      : coinHtml(r, d.tf)).join('');
+  }
+
+  function coinHtml(r, tf) {
+    const evs = r.ev.map(e => `<span class="evtag ${dirCls(e.dir)}">${esc(e.short)}${e.t === r.t ? '' : ' · ' + hrs(e.t, r.t)}</span>`).join('');
+    return `<div class="coin sig-${r.signal}" data-pair="${esc(r.pair)}" role="button" tabindex="0" aria-expanded="${SC.open === r.pair}">
+      <div class="coin-top">
+        <div class="coin-name"><b>${esc(r.name)}</b><span>${esc(r.full)}</span></div>
+        <div class="coin-sig"><span class="tag ${r.signal}">${r.signal}</span><small>${r.conf} %${r.candidate ? ' · nesten ' + r.candidate : ''}</small></div>
+        <div class="coin-px">${fp(r.price)} €<span class="chg ${r.chg >= 0 ? 'up' : 'dn'}">${r.chg == null ? '' : pct(r.chg, 1) + ' 24t'}</span></div>
+      </div>
+      <div class="coin-meta">
+        <span class="chip ${trCls(r.trend)}">${TFN[tf]} ${arrow(r.trend)}</span>
+        <span class="chip ${trCls(r.htf)}">${HTFN[tf]} ${arrow(r.htf)}</span>
+        <span class="chip ${r.rsi < 30 || r.rsi > 70 ? 'hot' : ''}">RSI ${num(r.rsi, 0)}</span>
+        <span class="chip ${r.vol >= 1.5 ? 'hot' : ''}">Volum ${num(r.vol, 1)}×</span>
+      </div>
+      ${evs ? `<div class="coin-ev">${evs}</div>` : ''}
+      ${SC.open === r.pair ? moreHtml(r) : ''}
+    </div>`;
+  }
+
+  function moreHtml(r) {
+    const L = r.levels;
+    return `<div class="coin-more">
+      ${r.ev.length ? `<h3>AI-radar</h3><ul class="reasons">${r.ev.map(e => `<li class="neu">${esc(e.text)}</li>`).join('')}</ul>` : ''}
+      ${r.signal !== 'WAIT' && L ? `<div class="plan"><div><span>Inngang</span><b>${fp(L.entry)}</b></div><div><span>Stop-loss</span><b class="dn">${fp(L.stop)}</b></div>
+        <div><span>Take-profit</span><b class="up">${fp(L.tp)}</b></div><div><span>Risiko/belønning</span><b>1 : ${num(L.rr, 2)}</b></div></div>` : ''}
+      <h3>Begrunnelse</h3><ul class="reasons">${r.reasons.map(x => `<li class="${x.k}">${esc(x.t)}</li>`).join('')}</ul>
+      ${r.watch.length ? `<h3>Hva jeg følger med på</h3><ul class="reasons">${r.watch.map(w => `<li class="neu">${esc(w)}</li>`).join('')}</ul>` : ''}
+      <p class="muted small">Lukket candle ${esc(time(r.t))}. Pris i EUR.</p>
+    </div>`;
+  }
+
+  function renderRadar() {
+    const d = SC.data;
+    if (!d || d.tf !== STF) { $('radar-list').innerHTML = '<div class="empty">Skanner markedet…</div>'; return; }
+    const evs = [];
+    d.rows.forEach(r => { if (!r.error) r.ev.forEach(e => evs.push(Object.assign({ coin: r.name, last: r.t }, e))); });
+    evs.sort((a, b) => (b.t - a.t) || (b.prio - a.prio));
+    $('radar-at').textContent = `${TFN[d.tf]} · ${ago(d.at)}`;
+    $('radar-list').innerHTML = evs.length
+      ? evs.slice(0, 8).map(e => `<div class="ev"><span class="ic ${dirCls(e.dir)}">${e.dir > 0 ? '▲' : e.dir < 0 ? '▼' : '•'}</span>
+          <b>${esc(e.coin)} · ${esc(e.short)}</b><small>${esc(e.text)} · ${e.t === e.last ? 'siste candle' : hrs(e.t, e.last)}</small></div>`).join('')
+        + (evs.length > 8 ? `<p class="muted small">+ ${evs.length - 8} til i skanneren.</p>` : '')
+      : `<div class="empty">Ingenting spesielt på de siste ${TFN[d.tf]}-candlene. AI-en følger med.</div>`;
+  }
+
+  $('scan-out').addEventListener('click', e => {
+    const c = e.target.closest('.coin[data-pair]'); if (!c) return;
+    SC.open = SC.open === c.dataset.pair ? null : c.dataset.pair;
+    renderScan();
+  });
+  $('scan-btn').addEventListener('click', () => scan());
+  document.querySelectorAll('[data-stf]').forEach(b => {
+    b.classList.toggle('on', +b.dataset.stf === STF);
+    b.addEventListener('click', () => {
+      STF = +b.dataset.stf; store.set('stf', STF);
+      document.querySelectorAll('[data-stf]').forEach(x => x.classList.toggle('on', x === b));
+      SC.data = store.get('scan-' + STF, null); SC.open = null;
+      renderScan(); renderRadar(); maybeScan();
+    });
+  });
+  // Skann på nytt hvert 5. minutt mens Hjem eller Skanner er åpen
+  setInterval(() => { if (!document.hidden && (view === 'hjem' || view === 'skanner')) { maybeScan(); if (!SC.busy) { renderScan(); renderRadar(); } } }, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (view === 'hjem' || view === 'skanner')) maybeScan(); });
+  $('coin-list').textContent = window.COINS.map(c => c.name).join(', ');
+
   renderRisk();
   renderTrades();
+  renderScan(); renderRadar();
   start();
+  showView(qp.get('tab') || 'hjem');
 }

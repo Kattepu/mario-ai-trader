@@ -31,7 +31,9 @@
     tpR: 3,              // take-profit = 3 × risikoen (testet: bedre enn mål ved nærmeste motstand)
   };
 
-  const fmt = n => Math.round(n).toLocaleString('nb-NO');
+  // Pris med passe mange desimaler: BTC 74 512 · SOL 81,10 · ADA 0,2489
+  const fmt = n => { const a = Math.abs(n), d = a >= 1000 ? 0 : a >= 10 ? 2 : a >= 1 ? 3 : 4;
+    return n.toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d }); };
   const d1 = (n, d = 1) => n.toFixed(d).replace('.', ',');
 
   function analyze(closed, opts = {}) {
@@ -277,7 +279,82 @@
     };
   }
 
-  const api = { analyze, backtest, CFG };
+  // ---------- AI-radar ----------
+  // Ting på siste lukkede candle som er verdt å følge med på: RSI-nivåer,
+  // brudd gjennom motstand/støtte, kraftig volum, trendskifte og oppsett som
+  // nærmer seg. Dette er IKKE kjøpssignaler – bare et «se her»-varsel.
+  // Bare kind 'signal' betyr at hele analysen sier BUY/SELL.
+  const PRIO = { signal: 6, setup: 5, breakout: 4, trend: 3, volume: 2, rsi: 2 };
+  function events(closed, opts = {}) {
+    const n = closed.length, out = [];
+    if (n < CFG.minCandles + 3) return out;
+    const memo = opts.memo || {};
+    const an = len => memo[len] || (memo[len] = analyze(len === n ? closed : closed.slice(0, len), opts));
+    const a = an(n), last = closed[n - 1], prev = closed[n - 2], t = last.t;
+    const add = (kind, dir, short, text) => out.push({ kind, dir, short, text, t, prio: PRIO[kind] });
+    const up = a.trend === 'bullish', down = a.trend === 'bearish';
+
+    if (a.signal !== 'WAIT') {
+      const L = a.levels;
+      add('signal', L.dir, `${a.signal}-signal (${a.confidence} %)`, `${a.signal}: inngang ${fmt(L.entry)}, stop-loss ${fmt(L.stop)}, take-profit ${fmt(L.tp)}.`);
+    }
+
+    // RSI krysser 30/70 (bare selve krysset, ikke hver candle den ligger der)
+    const rs = I.rsi(closed.map(k => k.c), 14), r = rs[n - 1], rp = rs[n - 2];
+    if (r < 30 && rp >= 30) add('rsi', -1, `RSI under 30 (${d1(r)})`, `RSI falt under 30 (${d1(r)}) – oversolgt. Kan gi en rekyl opp, men vent på bekreftelse.`);
+    else if (r > 70 && rp <= 70) add('rsi', 1, `RSI over 70 (${d1(r)})`, `RSI steg over 70 (${d1(r)}) – overkjøpt. Ikke jag prisen; risiko for tilbakefall.`);
+    else if (rp < 30 && r >= 30) add('rsi', 1, 'RSI tilbake over 30', `RSI er tilbake over 30 (${d1(r)}) – salgspresset avtar.`);
+    else if (rp > 70 && r <= 70) add('rsi', -1, 'RSI tilbake under 70', `RSI er tilbake under 70 (${d1(r)}) – kjøpspresset avtar.`);
+
+    // Brudd: candlen lukket gjennom et nivå den startet på feil side av
+    const at = I.atr(closed, 14), A = at[n - 1];
+    const lv = I.levels(closed.slice(0, n - 1), prev.c, at[n - 2]);
+    const vr = a.ind.volRatio, strong = vr >= CFG.volStrong;
+    // Bare brudd med klar avstand (0,2 ATR) og sterkt volum teller – ellers er det bare støy.
+    const bu = strong && last.c > last.o && lv.resistances.find(x => prev.c <= x.price && last.c > x.price + 0.2 * A);
+    const bd = strong && last.c < last.o && lv.supports.find(x => prev.c >= x.price && last.c < x.price - 0.2 * A);
+    if (bu) add('breakout', 1, `Brudd over ${fmt(bu.price)}`, `Lukket over motstand ${fmt(bu.price)} med sterkt volum (${d1(vr)}×). Følg med på om prisen holder seg over.`);
+    if (bd) add('breakout', -1, `Brudd under ${fmt(bd.price)}`, `Lukket under støtte ${fmt(bd.price)} med sterkt volum (${d1(vr)}×). Følg med på om prisen holder seg under.`);
+
+    // Kraftig volum
+    if (vr >= 2.5) add('volume', last.c >= last.o ? 1 : -1, `Volum ${d1(vr)}×`, `Volumet er ${d1(vr)}× snittet, og ${last.c >= last.o ? 'kjøperne' : 'selgerne'} vant candlen. Noe skjer – følg med.`);
+
+    // Trendskifte: ny trend som ikke var der de to forrige candlene
+    if ((up || down) && an(n - 1).trend !== a.trend && an(n - 2).trend !== a.trend)
+      add('trend', up ? 1 : -1, `Trend snudd ${up ? 'opp' : 'ned'}`, `Trenden har snudd ${up ? 'OPP' : 'NED'} (MA50, helning og struktur peker samme vei).`);
+
+    // Oppsett som nærmer seg (bare når trenden på høyere tidsramme er enig)
+    if (a.signal === 'WAIT') {
+      const same = (up || down) && a.htfTrend === a.trend, dir = up ? 1 : -1;
+      const r1 = a.ind.resistances[0], s1 = a.ind.supports[0];
+      const pd = x => d1(Math.abs(x - last.c) / last.c * 100, 2);
+      if (a.candidate && a.candidate === (dir === 1 ? 'BUY' : 'SELL') && same) {
+        const why = (a.reasons.find(x => x.k === 'neg') || {}).t || '';
+        add('setup', dir, `Nesten ${a.candidate}`, `Mulig ${a.candidate}-oppsett, men ikke godt nok ennå. ${why}`.trim());
+      } else if (same && up && r1 && r1.price - last.c <= 0.4 * A) {
+        add('setup', 1, `Nær motstand ${fmt(r1.price)}`, `Opptrend på begge tidsrammer, og prisen er bare ${pd(r1.price)} % under motstand ${fmt(r1.price)}. Lukker en candle over med sterkt volum, kan det bli BUY.`);
+      } else if (same && up && s1 && last.c - s1.price <= 0.25 * A) {
+        add('setup', 1, `Tilbake ved støtte ${fmt(s1.price)}`, `Opptrend på begge tidsrammer, og prisen er tilbake ved støtte ${fmt(s1.price)}. En bekreftet reversering her kan bli BUY.`);
+      } else if (same && down && s1 && last.c - s1.price <= 0.4 * A) {
+        add('setup', -1, `Nær støtte ${fmt(s1.price)}`, `Nedtrend på begge tidsrammer, og prisen er bare ${pd(s1.price)} % over støtte ${fmt(s1.price)}. Lukker en candle under med sterkt volum, kan det bli SELL.`);
+      } else if (same && down && r1 && r1.price - last.c <= 0.25 * A) {
+        add('setup', -1, `Tilbake ved motstand ${fmt(r1.price)}`, `Nedtrend på begge tidsrammer, og prisen er tilbake ved motstand ${fmt(r1.price)}. En bekreftet reversering her kan bli SELL.`);
+      }
+    }
+    return out.sort((x, y) => y.prio - x.prio);
+  }
+
+  // Samme slags hendelse (type + retning) varsles ikke på nytt før det har gått
+  // `cool` candles. Brukes av varslene og radaren i appen.
+  function quiet(list, seen, step, cool = 6) {
+    return list.filter(e => {
+      const k = e.kind + (e.dir > 0 ? '+' : e.dir < 0 ? '-' : '');
+      if (seen[k] != null && e.t - seen[k] < cool * step && e.kind !== 'signal') return false;
+      seen[k] = e.t; return true;
+    });
+  }
+
+  const api = { analyze, backtest, events, quiet, fmt, CFG };
   root.Analysis = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

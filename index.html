@@ -49,7 +49,7 @@
 
 <main class="grid">
 
-  <section id="chart" class="card chart-card">
+  <section id="chart" class="card chart-card" data-view="hjem">
     <div class="bar">
       <div class="seg tf" role="group" aria-label="Tidsramme">
         <button data-tf="15">15m</button>
@@ -70,7 +70,41 @@
     <canvas id="rsi-canvas" class="cv-rsi"></canvas>
   </section>
 
-  <section id="analyse" class="card signal-card">
+  <section id="home-signal" class="card mini-card" data-view="hjem">
+    <div class="card-head"><h2>AI-signal <span class="muted small">BTC · <span class="tf-name">15m</span></span></h2><span id="mini-at" class="muted small"></span></div>
+    <div class="mini-row">
+      <div id="mini-signal" class="signal wait">WAIT</div>
+      <div class="mini-txt">
+        <b id="mini-conf">Sikkerhet –</b>
+        <p id="mini-why" class="muted small"></p>
+      </div>
+    </div>
+    <div id="mini-plan" class="plan" hidden></div>
+    <button class="btn ghost" data-go="ai">Se hele analysen</button>
+  </section>
+
+  <section id="radar" class="card radar-card" data-view="hjem">
+    <div class="card-head"><h2>AI-radar</h2><span id="radar-at" class="muted small"></span></div>
+    <p class="muted small">AI-en følger med på 10 mynter og viser det som er verdt å se på: RSI-nivåer, brudd, kraftig volum, trendskifter og oppsett som nærmer seg. <b>Dette er ikke kjøpssignaler.</b></p>
+    <div id="radar-list" class="radar-list"></div>
+    <button class="btn ghost" data-go="skanner">Åpne skanneren</button>
+  </section>
+
+  <section id="skanner" class="card scan-card" data-view="skanner">
+    <div class="card-head"><h2>Markedsskanner</h2><span id="scan-at" class="muted small"></span></div>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Tidsramme for skanneren">
+        <button data-stf="60">1t</button>
+        <button data-stf="240">4t</button>
+      </div>
+      <button id="scan-btn" class="btn tiny">Skann nå</button>
+    </div>
+    <p class="muted small">Samme analyse som for BTC, kjørt på 10 mynter. Sortert etter hva som er mest interessant. Trykk på en mynt for detaljer.</p>
+    <div id="scan-out" class="scan-list"></div>
+    <p class="note">Spot uten belåning: SELL betyr å selge en mynt du allerede eier.</p>
+  </section>
+
+  <section id="analyse" class="card signal-card" data-view="ai">
     <div class="card-head">
       <h2>AI-analyse</h2>
       <span id="analysed-at" class="muted small"></span>
@@ -103,12 +137,12 @@
     <p class="note">Spot uten belåning: SELL betyr å selge BTC du allerede eier, ikke shorting.</p>
   </section>
 
-  <section class="card stats-card">
+  <section class="card stats-card" data-view="ai">
     <h2>Indikatorer</h2>
     <div id="stats" class="stats"></div>
   </section>
 
-  <section id="risiko" class="card risk-card">
+  <section id="risiko" class="card risk-card" data-view="journal">
     <h2>Risikokalkulator</h2>
     <form id="risk-form" class="form" autocomplete="off">
       <label>Kontostørrelse (EUR)<input id="r-bal" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
@@ -129,12 +163,12 @@
     <p class="note">Ingen ekte ordre sendes. Alt er papirhandel til du selv velger noe annet.</p>
   </section>
 
-  <section class="card pos-card">
+  <section class="card pos-card" data-view="journal">
     <div class="card-head"><h2>Simulerte handler</h2><span id="pnl-total" class="muted small"></span></div>
     <div id="positions"></div>
   </section>
 
-  <section id="varsler" class="card push-card">
+  <section id="varsler" class="card push-card" data-view="innstillinger">
     <h2>Varsler</h2>
     <p id="push-status" class="muted small">Sjekker…</p>
     <button id="push-on" class="btn primary" hidden>Slå på varsler</button>
@@ -151,10 +185,33 @@
         <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
       </div>
     </div>
-    <p class="note">Varsler sendes når analysen gir BUY eller SELL på 1t eller 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
+    <p class="note">Varsler sendes ved BUY/SELL på 1t og 4t for 10 mynter, og fra AI-radaren på 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
   </section>
 
-  <section id="logg" class="card log-card">
+  <section class="card watch-card" data-view="innstillinger">
+    <h2>AI-overvåking</h2>
+    <p class="small">En robot på GitHub sjekker markedet <b>hvert 15. minutt</b>, også når telefonen er låst og appen er lukket.</p>
+    <ul class="reasons">
+      <li class="pos"><b>BUY/SELL-signaler</b> på 1t og 4t for alle 10 myntene. Eget varsel med inngang, stop-loss og take-profit.</li>
+      <li class="neu"><b>AI-radar</b> på 4t, samlet i ett varsel per candle: RSI under 30 / over 70, brudd gjennom motstand eller støtte med volum, volum over 2,5× snittet, trendskifte, og oppsett som nærmer seg et signal.</li>
+      <li class="neu">Samme hendelse varsles ikke på nytt før det har gått 6 candles (1 døgn på 4t).</li>
+      <li class="neg">Den handler aldri. Du kontrollerer og godkjenner alt selv.</li>
+    </ul>
+    <p class="muted small">Mynter: <span id="coin-list"></span>. Endres i <code>js/coins.js</code>. Radaren for 1t vises bare i appen, fordi den gir for mange varsler.</p>
+  </section>
+
+  <section class="card about-card" data-view="innstillinger">
+    <h2>Om appen</h2>
+    <ul class="reasons">
+      <li class="pos">Bare offentlig markedsdata fra Kraken. Ingen API-nøkler, ingen innlogging.</li>
+      <li class="pos">Ingen automatisk handel, ingen uttak, ingen futures eller belåning.</li>
+      <li class="pos">All handel er simulert (papirhandel) og må godkjennes av deg.</li>
+      <li class="neu">Alt du lagrer (logg, handler, innstillinger) ligger bare på denne telefonen.</li>
+    </ul>
+  </section>
+
+
+  <section id="logg" class="card log-card" data-view="journal">
     <div class="card-head"><h2>Signallogg</h2><button id="clear-log" class="btn tiny">Tøm</button></div>
     <p class="muted small">Analysen kjører på hver lukket <span class="tf-name">15m</span>-candle. Utfall sjekkes mot senere candles.</p>
     <label class="check small"><input type="checkbox" id="log-wait"> Vis også WAIT</label>
@@ -164,7 +221,7 @@
     </table></div>
   </section>
 
-  <section class="card bt-card">
+  <section class="card bt-card" data-view="ai">
     <h2>Test strategien på historikk</h2>
     <p class="muted small">Kjører analysen candle for candle på de siste <span id="bt-span">~7 dagene</span>, uten å se inn i fremtiden, og sjekker om stop-loss eller take-profit ble nådd først.</p>
     <div class="btn-row">
@@ -177,12 +234,16 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.11 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.12 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 
-<nav class="tabs" aria-label="Snarveier">
-  <a href="#chart">Chart</a><a href="#analyse">Analyse</a><a href="#risiko">Risiko</a><a href="#logg">Logg</a>
+<nav class="tabs" aria-label="Faner">
+  <button data-tab="hjem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16v-4M10 16V8M14 16v-6M18 16V5"/></svg><span>Hjem</span></button>
+  <button data-tab="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span>AI</span></button>
+  <button data-tab="skanner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><circle cx="11.5" cy="11.5" r="3"/><path d="M14 14l2.5 2.5"/></svg><span>Skanner</span><i id="scan-dot" class="dot" hidden></i></button>
+  <button data-tab="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/></svg><span>Journal</span></button>
+  <button data-tab="innstillinger"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Innstillinger</span></button>
 </nav>
 
 <dialog id="confirm" class="dlg">
@@ -197,6 +258,7 @@
   </form>
 </dialog>
 
+<script src="js/coins.js"></script>
 <script src="js/indicators.js"></script>
 <script src="js/analysis.js"></script>
 <script src="js/kraken.js"></script>
