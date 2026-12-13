@@ -354,7 +354,34 @@
     });
   }
 
-  const api = { analyze, backtest, events, quiet, fmt, CFG };
+  // Historikk: alle BUY/SELL-signaler og radar-hendelser de siste `days` dagene,
+  // regnet ut på nytt candle for candle (samme kode som varslene bruker).
+  // Utfall: om stop-loss eller take-profit ble nådd først i candlene etterpå.
+  function history(closed, opts = {}, days = 7) {
+    const n = closed.length, sig = [], evs = [];
+    if (n < CFG.minCandles + 4) return { sig, evs };
+    const step = closed[1].t - closed[0].t, from = closed[n - 1].t - days * 86400;
+    const o = Object.assign({}, opts, { memo: opts.memo || {} });
+    for (let i = n - 1; i >= CFG.minCandles + 3 && closed[i].t >= from; i--) {
+      const len = i + 1;
+      const list = events(len === n ? closed : closed.slice(0, len), o);
+      const a = o.memo[len];
+      if (a && a.signal !== 'WAIT' && a.levels) {
+        const L = a.levels;
+        let outcome = 'open';
+        for (let j = i + 1; j < n; j++) {
+          const k = closed[j];
+          if (L.dir === 1 ? k.l <= L.stop : k.h >= L.stop) { outcome = 'loss'; break; }
+          if (L.dir === 1 ? k.h >= L.tp : k.l <= L.tp) { outcome = 'win'; break; }
+        }
+        sig.push({ t: a.time, tc: a.time + step, signal: a.signal, conf: a.confidence, entry: L.entry, stop: L.stop, tp: L.tp, outcome });
+      }
+      list.filter(e => e.kind !== 'signal').forEach(e => evs.push({ t: e.t, tc: e.t + step, kind: e.kind, dir: e.dir, short: e.short, prio: e.prio }));
+    }
+    return { sig: sig.reverse(), evs: evs.reverse() };
+  }
+
+  const api = { analyze, backtest, events, quiet, history, fmt, CFG };
   root.Analysis = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

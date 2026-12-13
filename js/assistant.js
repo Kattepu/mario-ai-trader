@@ -32,6 +32,97 @@
   };
   const findCoin = q => Object.keys(COIN_WORDS).find(p => COIN_WORDS[p].some(w => new RegExp('(^|\\s)' + w + '($|\\s)').test(q)));
 
+  // ---------- tid: «i natt», «i dag», «siste 6 timene» … ----------
+  const NUMS = { en: 1, ett: 1, én: 1, to: 2, tre: 3, fire: 4, fem: 5, seks: 6, sju: 7, syv: 7, åtte: 8, ni: 9, ti: 10, tolv: 12 };
+  function timeRange(q, now = new Date()) {
+    const at = (d, h) => { const x = new Date(now); x.setDate(x.getDate() + d); x.setHours(h, 0, 0, 0); return x.getTime() / 1000; };
+    const t = now.getTime() / 1000, H = now.getHours();
+    const n = q.match(/(\d+|en|ett|én|to|tre|fire|fem|seks|sju|syv|åtte|ni|ti|tolv)\s*(timer|timene|time|t|døgn|døgnene|dager|dagene|dag)\b/);
+    if (n) {
+      const v = /\d/.test(n[1]) ? +n[1] : NUMS[n[1]], hrs = /^t/.test(n[2]) ? v : v * 24;
+      return { from: t - hrs * 3600, to: t, label: hrs < 24 ? `de siste ${v} ${v === 1 ? 'timen' : 'timene'}` : `de siste ${hrs / 24} ${hrs === 24 ? 'døgnet' : 'dagene'}` };
+    }
+    if (/siden i går/.test(q)) return { from: at(-1, 0), to: t, label: 'siden i går' };
+    if (/i natt|natten|natta|i natt|over natten|mens jeg sov/.test(q)) {
+      const end = H < 12 ? Math.min(at(0, 8), t) : at(0, 8);
+      return { from: H < 12 ? at(-1, 22) : at(-1, 22), to: end, label: 'i natt (22:00–08:00)' };
+    }
+    if (/i morges|i morgen tidlig/.test(q)) return { from: at(0, 5), to: Math.min(at(0, 11), t), label: 'i morges (05–11)' };
+    if (/i kveld/.test(q)) return { from: at(0, 18), to: t, label: 'i kveld' };
+    if (/i går|igår/.test(q)) return { from: at(-1, 0), to: at(0, 0), label: 'i går' };
+    if (/i dag|idag/.test(q)) return { from: at(0, 0), to: t, label: 'i dag' };
+    if (/denne uk|i uk|denne veka/.test(q)) { const d = (now.getDay() + 6) % 7; return { from: at(-d, 0), to: t, label: 'denne uken' }; }
+    if (/siste uk|forrige uk|siste sju|siste syv|siste 7|uke/.test(q)) return { from: t - 7 * 86400, to: t, label: 'de siste 7 dagene' };
+    if (/siste døgn|siste 24/.test(q)) return { from: t - 86400, to: t, label: 'det siste døgnet' };
+    return null;
+  }
+  const HIST_WORDS = /(signal|buy|sell|kjøp|salg|selg|varsel|varsl|skjedd|skjedde|skjedd|hendelse|radar|handel|muligh)/;
+  const HIST_ASK = /(har det (vært|kommet|skjedd)|kom det|var det|fikk jeg|har jeg fått|har vi fått|siste signal|forrige signal|når kom|når var|sist det|tidligere signal|signallogg|loggen|i natt|natten|i går)/;
+  const when = t => new Date(t * 1000).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const OUT = { win: 'Traff take-profit ✅', loss: 'Traff stop-loss ❌', open: 'Fortsatt åpen ⏳' };
+
+  async function historyAnswer(c, q, range) {
+    if (!c.getHistory) return 'Jeg har ikke tilgang til historikken akkurat nå.';
+    const H = await c.getHistory();
+    const t = Date.now() / 1000;
+    const latestOnly = !range && /siste signal|forrige signal|når kom|når var|sist det/.test(q);
+    const r = range || { from: t - (latestOnly ? 7 * 86400 : 86400), to: t, label: latestOnly ? 'de siste 7 dagene' : 'det siste døgnet' };
+    if (r.from < t - 7.2 * 86400) { r.from = t - 7 * 86400; r.label += ' (jeg har bare 7 dager bakover)'; }
+    const pair = findCoin(q);
+    const buy = /buy|kjøp/.test(q), sell = /sell|salg|selg/.test(q);
+    const want = s => (buy === sell) || (buy && s === 'BUY') || (sell && s === 'SELL');
+    const f = c.fmt, items = [], evs = [], tfs = [], stale = [];
+    const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' og ' + a[a.length - 1] : a[0];
+    for (const d of H.scans) {
+      if (!d) continue;
+      const name = { 60: '1t', 240: '4t' }[d.tf] || d.tf + 'm';
+      tfs.push(name);
+      if (Date.now() - d.at > 60 * 60 * 1000) stale.push(`${name} fra ${when(d.at / 1000)}`);
+      d.rows.forEach(row => {
+        if (row.error || (pair && row.pair !== pair)) return;
+        (row.hist || []).forEach(x => { if (x.tc > r.from && x.tc <= r.to && want(x.signal)) items.push(Object.assign({ coin: row.name, tf: name }, x)); });
+        if (d.tf === 240 || pair) (row.evh || []).forEach(e => { if (e.tc > r.from && e.tc <= r.to) evs.push(Object.assign({ coin: row.name, tf: name }, e)); });
+      });
+    }
+    (H.btcLog || []).forEach(x => { if ((!pair || pair === 'XBTEUR') && x.tc > r.from && x.tc <= r.to && want(x.signal)) items.push(Object.assign({ coin: 'BTC', tf: H.btcTf }, x)); });
+    if (H.btcLog && !tfs.includes(H.btcTf)) tfs.push(H.btcTf + ' (bare BTC)');
+    if (!tfs.length) return { text: 'Jeg fikk ikke hentet data fra Kraken. Sjekk nettet og prøv igjen.', go: [['Åpne Skanner', 'skanner']] };
+    items.sort((a, b) => a.tc - b.tc);
+
+    const what = buy && !sell ? 'BUY-signaler' : sell && !buy ? 'SELL-signaler' : 'BUY- eller SELL-signaler';
+    const who = pair ? (Object.entries(COIN_WORDS).find(([p]) => p === pair)[1][0]).toUpperCase() : '10 mynter';
+    let txt;
+    if (latestOnly) {
+      const last = items.slice(-3).reverse();
+      txt = last.length ? `**Siste signaler** (${who}, ${list(tfs)}):\n` + last.map(x => `• ${x.signal === 'BUY' ? '▲' : '▼'} **${x.signal} ${x.coin}** (${x.tf}) ${when(x.tc)} – ${x.conf} %, inngang ${f(x.entry)}. ${OUT[x.outcome]}`).join('\n')
+        : `Ingen ${what} de siste 7 dagene (${who}, ${list(tfs)}).`;
+    } else if (items.length) {
+      txt = `**${items.length} ${items.length === 1 ? what.replace('signaler', 'signal').replace('BUY- eller SELL-signal', 'signal') : what} ${r.label}** (${who}, ${list(tfs)}):\n`
+        + items.slice(-8).map(x => `• ${x.signal === 'BUY' ? '▲' : '▼'} **${x.signal} ${x.coin}** (${x.tf}) ${when(x.tc)} – ${x.conf} %, inngang ${f(x.entry)}, stop ${f(x.stop)}, mål ${f(x.tp)}. ${OUT[x.outcome]}`).join('\n')
+        + (items.length > 8 ? `\n+ ${items.length - 8} eldre.` : '');
+    } else {
+      txt = `**Ingen ${what} ${r.label}** (${who}, ${list(tfs)}). Det er helt normalt – strategien er streng og venter heller enn å gjette.`;
+    }
+    // Samme hendelse på samme mynt telles én gang (den nyeste)
+    const seenEv = new Set();
+    evs.sort((a, b) => b.tc - a.tc);
+    const uniq = evs.filter(e => { const k = e.coin + e.kind + e.dir; if (seenEv.has(k)) return false; seenEv.add(k); return true; });
+    evs.length = 0; evs.push(...uniq);
+    if (!latestOnly && evs.length) {
+      evs.sort((a, b) => b.prio - a.prio || b.tc - a.tc);
+      txt += `\n\n**AI-radaren la merke til** (${evs.length}):\n` + evs.slice(0, 5).map(e => `• ${e.dir > 0 ? '▲' : e.dir < 0 ? '▼' : '•'} ${e.coin}: ${e.short} (${when(e.tc)})`).join('\n');
+    }
+    // Hvordan gikk BTC i perioden?
+    const k = c.candles || [];
+    if (!latestOnly && (!pair || pair === 'XBTEUR') && k.length) {
+      const a = k.find(x => x.t >= r.from), b = [...k].reverse().find(x => x.t <= r.to);
+      if (a && b && b.t > a.t) txt += `\n\nBTC gikk fra ${f(a.o)} til ${f(b.c)} € (${b.c >= a.o ? '+' : ''}${n0((b.c - a.o) / a.o * 100, 2)} %).`;
+    }
+    if (stale.length) txt += `\n\n(Data: ${stale.join(', ')} – kunne ikke oppdatere nå.)`;
+    txt += '\n\nSignalene er de samme som varslene sender (1t og 4t).';
+    return { text: txt, go: [['Åpne Skanner', 'skanner']] };
+  }
+
   // ---------- live-svar (bruker data fra appen) ----------
   function analysisText(c, intro) {
     const a = c.a;
@@ -141,8 +232,7 @@
     { k: ['hvor mye skal jeg kjøpe', 'hvor mye bør jeg kjøpe', 'hvor mye kan jeg', 'hvor mye skal jeg', 'posisjonsstørrelse', 'størrelse', 'hvor stor', 'hvor mange btc', 'innsats'], live: 'size' },
     { k: ['skanner', 'mynter', 'hvilke mynter', 'beste mynt', 'hvilken mynt', 'radar', 'altcoin', 'andre coins', 'interessant'], live: 'scan' },
     { k: ['mine handler', 'handlene mine', 'papirhandel', 'resultat', 'hvordan går det', 'gevinst', 'tjent', 'tapt', 'min statistikk'], live: 'trades' },
-    { k: ['siste signal', 'signallogg', 'loggen', 'tidligere signal'], live: 'log' },
-
+    
     // --- appen ---
     { k: ['hei', 'hallo', 'heisann', 'god morgen', 'god kveld', '=yo'], a: 'Hei Mario! 👋 Jeg er Mario AI. Spør meg om markedet akkurat nå, om et trading-begrep, eller om hvordan appen virker. Trykk på et av forslagene under for å starte.' },
     { k: ['takk', 'tusen takk', 'flott', 'supert'], a: 'Bare hyggelig! Husk: tålmodighet og risikostyring slår alt annet i trading. 🙌' },
@@ -209,11 +299,17 @@
     { k: ['aksje', 'aksjer', 'nasdaq', 's&p', 'forex', 'gull', 'xauusd', 'eurusd'], a: 'Appen henter bare krypto fra Kraken. Den samme tekniske analysen virker i prinsippet på aksjer, gull og valuta, men de har andre åpningstider, gebyrer og meglere. Hold deg til én ting til du kan den godt.' },
   ];
 
-  const SUGGEST = ['Hva sier analysen nå?', 'Hvor mye kan jeg kjøpe?', 'Hvilke mynter er interessante?', 'Hva er RSI?', 'Hva gjør jeg når jeg får BUY-varsel?', 'Forklar stop-loss', 'Hvordan virker strategien?', 'Hvordan går papirhandelen?'];
+  const SUGGEST = ['Var det noen signaler i natt?', 'Hva sier analysen nå?', 'Hvor mye kan jeg kjøpe?', 'Hvilke mynter er interessante?', 'Hva er RSI?', 'Hva gjør jeg når jeg får BUY-varsel?', 'Forklar stop-loss', 'Hvordan virker strategien?', 'Hvordan går papirhandelen?'];
 
-  function answer(input, ctx) {
+  async function answer(input, ctx) {
     const q = norm(input);
     if (!q) return { text: 'Skriv et spørsmål, så skal jeg prøve å svare.' };
+    // Spørsmål om hva som har skjedd («var det noen signaler i natt?»)
+    const range = timeRange(q);
+    if ((range && HIST_WORDS.test(q)) || (HIST_ASK.test(q) && HIST_WORDS.test(q)) || /siste signal|forrige signal|når kom (det )?(et )?signal/.test(q)) {
+      const r = await historyAnswer(ctx, q, range);
+      return typeof r === 'string' ? { text: r } : r;
+    }
     const explain = EXPLAIN.some(k => q.includes(k));
     const now = LIVE.some(k => has(q, k));
     let best = null, bestScore = 0;
@@ -242,6 +338,6 @@
     return { text: best.a };
   }
 
-  root.Assistant = { answer, SUGGEST, KB };
+  root.Assistant = { answer, timeRange, SUGGEST, KB };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Assistant;
 })(typeof window !== 'undefined' ? window : globalThis);

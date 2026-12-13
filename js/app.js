@@ -675,40 +675,67 @@
   const trCls = t => t === 'bullish' ? 'bull' : t === 'bearish' ? 'bear' : '';
   const dirCls = d => d > 0 ? 'up' : d < 0 ? 'dn' : '';
 
-  async function scan() {
+  // Henter og analyserer 10 mynter på én tidsramme. Tar også vare på alle
+  // signaler og radar-hendelser de siste 7 dagene (brukes av chatten:
+  // «var det noen signaler i natt?»). Én skanning om gangen mot Kraken.
+  let krakenQ = Promise.resolve();
+  const inflight = {};
+  let scanProgress = null; // (tf, coin, i, n) – oppdaterer skjermen
+  async function fetchScan(tf) {
+    const step = tf * 60, rows = [], list = window.COINS;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (scanProgress) scanProgress(tf, c, i, list.length);
+      try {
+        const all = await Kraken.candlesPair(c.pair, tf);
+        const now = Date.now() / 1000, cl = all.filter(k => k.t + step <= now);
+        const memo = {}, opts = { fee: feeRate(), memo };
+        let ev = [];
+        for (let j = 0; j < 3; j++) ev.push(...Analysis.events(cl.slice(0, cl.length - j), opts));
+        const a = memo[cl.length] || Analysis.analyze(cl, opts);
+        const h = Analysis.history(cl, opts, 7);
+        // samme type hendelse vises bare én gang (den nyeste)
+        const seen = new Set();
+        ev = ev.sort((x, y) => y.t - x.t || y.prio - x.prio).filter(e => { const k = e.kind + e.dir; if (seen.has(k)) return false; seen.add(k); return true; });
+        const price = all[all.length - 1].c, back = all[all.length - 1 - Math.round(86400 / step)];
+        rows.push({
+          pair: c.pair, name: c.name, full: c.full, price, chg: back ? (price - back.c) / back.c * 100 : null,
+          signal: a.signal, conf: a.confidence, candidate: a.candidate || null, trend: a.trend, htf: a.htfTrend,
+          rsi: a.ind.rsi, vol: a.ind.volRatio, levels: a.levels, reasons: a.reasons.slice(0, 6), watch: a.watch, ev, t: a.time,
+          hist: h.sig, evh: h.evs.slice(-150),
+        });
+      } catch (e) { rows.push({ pair: c.pair, name: c.name, full: c.full, error: true }); }
+      if (i < list.length - 1) await wait(700); // maks ca. 1 forespørsel i sekundet
+    }
+    if (!rows.some(r => !r.error)) throw new Error('Fikk ikke data fra Kraken');
+    const d = { at: Date.now(), tf, rows };
+    store.set('scan-' + tf, d);
+    return d;
+  }
+  // Gir en skanning som ikke er eldre enn maxAge (ms). Henter ny om nødvendig.
+  function getScan(tf, maxAge) {
+    const old = tf === STF && SC.data && SC.data.tf === tf ? SC.data : store.get('scan-' + tf, null);
+    if (old && old.rows && old.rows[0] && 'hist' in (old.rows.find(r => !r.error) || {}) && Date.now() - old.at < maxAge) return Promise.resolve(old);
+    if (!inflight[tf]) {
+      const p = krakenQ.then(() => fetchScan(tf));
+      krakenQ = p.catch(() => {});
+      inflight[tf] = p.finally(() => { delete inflight[tf]; });
+    }
+    return inflight[tf];
+  }
+
+  async function scan(maxAge = 0) {
     if (SC.busy) return;
     SC.busy = true; $('scan-btn').disabled = true;
-    const tf = STF, step = tf * 60, rows = [], list = window.COINS;
+    const tf = STF;
     try {
-      for (let i = 0; i < list.length; i++) {
-        const c = list[i];
-        $('scan-at').innerHTML = `Skanner ${esc(c.name)} (${i + 1}/${list.length})…<div class="progress"><i style="width:${(i + 1) / list.length * 100}%"></i></div>`;
-        try {
-          const all = await Kraken.candlesPair(c.pair, tf);
-          const now = Date.now() / 1000, cl = all.filter(k => k.t + step <= now);
-          const memo = {}, opts = { fee: feeRate(), memo };
-          let ev = [];
-          for (let j = 0; j < 3; j++) ev.push(...Analysis.events(cl.slice(0, cl.length - j), opts));
-          const a = memo[cl.length] || Analysis.analyze(cl, opts);
-          // samme type hendelse vises bare én gang (den nyeste)
-          const seen = new Set();
-          ev = ev.sort((x, y) => y.t - x.t || y.prio - x.prio).filter(e => { const k = e.kind + e.dir; if (seen.has(k)) return false; seen.add(k); return true; });
-          const price = all[all.length - 1].c, back = all[all.length - 1 - Math.round(86400 / step)];
-          rows.push({
-            pair: c.pair, name: c.name, full: c.full, price, chg: back ? (price - back.c) / back.c * 100 : null,
-            signal: a.signal, conf: a.confidence, candidate: a.candidate || null, trend: a.trend, htf: a.htfTrend,
-            rsi: a.ind.rsi, vol: a.ind.volRatio, levels: a.levels, reasons: a.reasons.slice(0, 6), watch: a.watch, ev, t: a.time,
-          });
-        } catch (e) { rows.push({ pair: c.pair, name: c.name, full: c.full, error: true }); }
-        if (i < list.length - 1) await wait(700); // maks ca. 1 forespørsel i sekundet
-      }
-      if (rows.some(r => !r.error)) {
-        SC.data = { at: Date.now(), tf, rows };
-        store.set('scan-' + tf, SC.data);
-        const hot = rows.some(r => !r.error && (r.signal !== 'WAIT' || r.ev.some(e => e.t === r.t && e.prio >= 4)));
+      const d = await getScan(tf, maxAge);
+      if (tf === STF) {
+        SC.data = d;
+        const hot = d.rows.some(r => !r.error && (r.signal !== 'WAIT' || r.ev.some(e => e.t === r.t && e.prio >= 4)));
         if (hot && view !== 'skanner') $('scan-dot').hidden = false;
       }
-    } finally {
+    } catch (e) { /* beholder forrige skanning */ } finally {
       SC.busy = false; $('scan-btn').disabled = false;
       if (tf === STF) { renderScan(); renderRadar(); } else maybeScan();
     }
@@ -716,7 +743,7 @@
 
   function maybeScan() {
     const d = SC.data;
-    if (!d || d.tf !== STF || Date.now() - d.at > 10 * 60 * 1000) scan();
+    if (!d || d.tf !== STF || Date.now() - d.at > 10 * 60 * 1000) scan(10 * 60 * 1000);
   }
 
   const rank = r => r.error ? -1 : r.signal !== 'WAIT' ? 100 + r.conf
@@ -782,7 +809,11 @@
     SC.open = SC.open === c.dataset.pair ? null : c.dataset.pair;
     renderScan();
   });
-  $('scan-btn').addEventListener('click', () => scan());
+  $('scan-btn').addEventListener('click', () => scan(0));
+  scanProgress = (tf, c, i, n) => {
+    if (tf === STF) $('scan-at').innerHTML = `Skanner ${esc(c.name)} (${i + 1}/${n})…<div class="progress"><i style="width:${(i + 1) / n * 100}%"></i></div>`;
+    if (CHAT.busy) { CHAT.status = `Sjekker ${c.name} på ${TFN[tf]} (${i + 1}/${n})…`; const el = document.querySelector('.typing .bubble span'); if (el) el.textContent = CHAT.status; }
+  };
   document.querySelectorAll('[data-stf]').forEach(b => {
     b.classList.toggle('on', +b.dataset.stf === STF);
     b.addEventListener('click', () => {
@@ -808,15 +839,40 @@
   function renderChat() {
     if (!CHAT.msgs.length) CHAT.msgs.push({ who: 'ai', text: 'Hei Mario! 👋 Jeg er **Mario AI**. Spør meg om hva analysen sier nå, hvor mye du kan kjøpe, en mynt i skanneren, eller hva som helst du lurer på om trading.' });
     $('chat-log').innerHTML = CHAT.msgs.map(m => `<div class="msg ${m.who}"><div class="bubble">${m.note ? `<span class="src">${esc(m.note)}</span>` : ''}${md(m.text)}${(m.go || []).map(g => `<button class="btn tiny go" data-chat-go="${esc(g[1])}">${esc(g[0])} →</button>`).join('')}</div></div>`).join('')
-      + (CHAT.busy ? '<div class="msg ai typing"><div class="bubble"><i></i><i></i><i></i></div></div>' : '');
+      + (CHAT.busy ? `<div class="msg ai typing"><div class="bubble"><i></i><i></i><i></i> <span>${esc(CHAT.status || '')}</span></div></div>` : '');
     $('chat-sugg').innerHTML = Assistant.SUGGEST.map(q => `<button type="button" class="chip-btn">${esc(q)}</button>`).join('');
     $('chat-mode').textContent = 'Claude';
     $('chat-mode').hidden = !claudeOn();
     $('chat-mode').classList.add('on');
     const log = $('chat-log'); log.scrollTop = log.scrollHeight;
   }
+  // Historikk til chatten: skanninger for 4t og 1t (oppdateres hvis eldre enn 20 min)
+  // + signalloggen for BTC på tidsrammen chartet viser (hvis 15m).
+  async function chatHistory() {
+    const scans = [];
+    for (const tf of [240, 60]) {
+      try { scans.push(await getScan(tf, 20 * 60 * 1000)); }
+      catch { scans.push(store.get('scan-' + tf, null)); }
+    }
+    if (SC.data && SC.data.tf === STF) { const fresh = scans.find(d => d && d.tf === STF); if (fresh && fresh.at > SC.data.at) { SC.data = fresh; renderScan(); renderRadar(); } }
+    let btcLog = null;
+    if (TFM === 15) {
+      const cl = closed();
+      btcLog = S.log.filter(e => e.signal !== 'WAIT' && e.entry && !!e.demo === S.demo).map(e => {
+        let out = 'open';
+        for (const k of cl) {
+          if (k.t <= e.t) continue;
+          if (e.dir === 1 ? k.l <= e.stop : k.h >= e.stop) { out = 'loss'; break; }
+          if (e.dir === 1 ? k.h >= e.tp : k.l <= e.tp) { out = 'win'; break; }
+        }
+        return { t: e.t, tc: e.t + TF, signal: e.signal, conf: e.conf, entry: e.entry, stop: e.stop, tp: e.tp, outcome: out };
+      });
+    }
+    return { scans: scans.filter(Boolean), btcLog, btcTf: TF_NAME };
+  }
   function localAnswer(q) {
     return Assistant.answer(q, {
+      getHistory: chatHistory, candles: S.candles,
       a: S.analysis, price: S.price, change: S.changePct, tf: TF_NAME, htf: HTF_NAME,
       bal: parseFloat($('r-bal').value), pct: parseFloat($('r-pct').value), fee: feeRate(),
       scan: SC.data, stf: TFN[STF], trades: S.trades.filter(t => !!t.demo === S.demo), log: S.log, fmt: Analysis.fmt,
@@ -852,26 +908,31 @@
   async function ask(q) {
     q = q.trim(); if (!q || CHAT.busy) return;
     CHAT.msgs.push({ who: 'me', text: q });
-    if (claudeOn() && navigator.onLine !== false) {
-      CHAT.busy = true; renderChat();
-      try {
-        const history = CHAT.msgs.slice(-16).map(m => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.text }));
-        const r = await fetch(CL.url.replace(/\/$/, '') + '/chat', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CL.code },
-          body: JSON.stringify({ messages: history, context: chatContext() }),
-          signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined,
-        });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-        CHAT.msgs.push({ who: 'ai', text: j.text + (j.cut ? '\n\n(Svaret ble kuttet – spør gjerne «fortsett».)' : '') });
-      } catch (e) {
-        const b = localAnswer(q);
-        CHAT.msgs.push({ who: 'ai', text: b.text, go: b.go, note: `Claude svarte ikke (${e.name === 'TimeoutError' ? 'tidsavbrudd' : e.message}). Innebygd svar:` });
-      } finally { CHAT.busy = false; }
-    } else {
-      const b = localAnswer(q);
-      CHAT.msgs.push({ who: 'ai', text: b.text, go: b.go });
-    }
+    CHAT.busy = true; CHAT.status = ''; renderChat();
+    try {
+      if (claudeOn() && navigator.onLine !== false) {
+        try {
+          const history = CHAT.msgs.slice(-16).map(m => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.text }));
+          const r = await fetch(CL.url.replace(/\/$/, '') + '/chat', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CL.code },
+            body: JSON.stringify({ messages: history, context: chatContext() }),
+            signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined,
+          });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+          CHAT.msgs.push({ who: 'ai', text: j.text + (j.cut ? '\n\n(Svaret ble kuttet – spør gjerne «fortsett».)' : '') });
+        } catch (e) {
+          const b = await localAnswer(q);
+          CHAT.msgs.push({ who: 'ai', text: b.text, go: b.go, note: `Claude svarte ikke (${e.name === 'TimeoutError' ? 'tidsavbrudd' : e.message}). Innebygd svar:` });
+        }
+      } else {
+        const b = await localAnswer(q);
+        CHAT.msgs.push({ who: 'ai', text: b.text, go: b.go });
+      }
+    } catch (e) {
+      console.error(e);
+      CHAT.msgs.push({ who: 'ai', text: 'Oi, noe gikk galt da jeg prøvde å svare. Prøv igjen.' });
+    } finally { CHAT.busy = false; CHAT.status = ''; }
     CHAT.msgs = CHAT.msgs.slice(-60);
     store.set('chat', CHAT.msgs);
     renderChat();
