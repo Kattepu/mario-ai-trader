@@ -267,7 +267,7 @@
       }
       // Resultat i R, inkludert gebyrer
       const R = (dir * (exit - entry) - fee * (entry + exit)) / Math.abs(entry - stop);
-      trades.push({ t: closed[i].t, signal: a.signal, entry, stop, tp, exit, outcome, R });
+      trades.push({ t: closed[i].t, signal: a.signal, entry, stop, tp, exit, outcome, R, exitT: outcome === 'open' ? null : closed[j].t });
       i = j + 1; // én handel om gangen
     }
     const done = trades.filter(t => t.outcome !== 'open');

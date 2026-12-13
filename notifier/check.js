@@ -103,7 +103,7 @@ async function send(payload) {
           await send({
             title: `${a.signal} ${coin.name}/EUR (${name}) · ${a.confidence} %`,
             body: `Inngang ${fmt(L.entry)} · Stop-loss ${fmt(L.stop)} · Take-profit ${fmt(L.tp)} · R/R 1:${L.rr.toFixed(1).replace('.', ',')}. Kontroller i appen før du godkjenner.`,
-            url: coin.pair === 'XBTEUR' ? `${APP_URL}?tf=${tf}` : `${APP_URL}?tab=skanner&stf=${tf}`,
+            url: `${APP_URL}?coin=${coin.pair}&tf=${tf}`, // åpner mynten rett i chartet
             tag: `signal-${key}-${a.time}`,
           });
           state[key] = a.time;

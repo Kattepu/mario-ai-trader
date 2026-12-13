@@ -84,8 +84,9 @@
         if (d.tf === 240 || pair) (row.evh || []).forEach(e => { if (e.tc > r.from && e.tc <= r.to) evs.push(Object.assign({ coin: row.name, tf: name }, e)); });
       });
     }
-    (H.btcLog || []).forEach(x => { if ((!pair || pair === 'XBTEUR') && x.tc > r.from && x.tc <= r.to && want(x.signal)) items.push(Object.assign({ coin: 'BTC', tf: H.btcTf }, x)); });
-    if (H.btcLog && !tfs.includes(H.btcTf)) tfs.push(H.btcTf + ' (bare BTC)');
+    const lp = H.logPair || 'XBTEUR', ln = H.logName || 'BTC';
+    (H.btcLog || []).forEach(x => { if ((!pair || pair === lp) && x.tc > r.from && x.tc <= r.to && want(x.signal)) items.push(Object.assign({ coin: ln, tf: H.btcTf }, x)); });
+    if (H.btcLog && !tfs.includes(H.btcTf)) tfs.push(H.btcTf + ` (bare ${ln})`);
     if (!tfs.length) return { text: 'Jeg fikk ikke hentet data fra Kraken. Sjekk nettet og prøv igjen.', go: [['Åpne Skanner', 'skanner']] };
     items.sort((a, b) => a.tc - b.tc);
 
@@ -112,11 +113,11 @@
       evs.sort((a, b) => b.prio - a.prio || b.tc - a.tc);
       txt += `\n\n**AI-radaren la merke til** (${evs.length}):\n` + evs.slice(0, 5).map(e => `• ${e.dir > 0 ? '▲' : e.dir < 0 ? '▼' : '•'} ${e.coin}: ${e.short} (${when(e.tc)})`).join('\n');
     }
-    // Hvordan gikk BTC i perioden?
+    // Hvordan gikk mynten i chartet i perioden?
     const k = c.candles || [];
-    if (!latestOnly && (!pair || pair === 'XBTEUR') && k.length) {
+    if (!latestOnly && (!pair || pair === (c.pair || 'XBTEUR')) && k.length) {
       const a = k.find(x => x.t >= r.from), b = [...k].reverse().find(x => x.t <= r.to);
-      if (a && b && b.t > a.t) txt += `\n\nBTC gikk fra ${f(a.o)} til ${f(b.c)} € (${b.c >= a.o ? '+' : ''}${n0((b.c - a.o) / a.o * 100, 2)} %).`;
+      if (a && b && b.t > a.t) txt += `\n\n${c.coin || 'BTC'} gikk fra ${f(a.o)} til ${f(b.c)} € (${b.c >= a.o ? '+' : ''}${n0((b.c - a.o) / a.o * 100, 2)} %).`;
     }
     if (stale.length) txt += `\n\n(Data: ${stale.join(', ')} – kunne ikke oppdatere nå.)`;
     txt += '\n\nSignalene er de samme som varslene sender (1t og 4t).';
@@ -128,7 +129,7 @@
     const a = c.a;
     if (!a) return 'Analysen er ikke klar ennå – den venter på markedsdata. Prøv igjen om noen sekunder.';
     const L = a.levels, f = c.fmt;
-    let t = `${intro || ''}**BTC/EUR ${c.tf}: ${a.signal}** – sikkerhet ${a.confidence} %. Trend ${TR[a.trend]}, trend ${c.htf} ${TR[a.htfTrend] || 'ukjent'}.\n`;
+    let t = `${intro || ''}**${c.coin || 'BTC'}/EUR ${c.tf}: ${a.signal}** – sikkerhet ${a.confidence} %. Trend ${TR[a.trend]}, trend ${c.htf} ${TR[a.htfTrend] || 'ukjent'}.\n`;
     if (a.signal !== 'WAIT' && L) {
       t += `\n• Inngang **${f(L.entry)} €**\n• Stop-loss **${f(L.stop)} €**\n• Take-profit **${f(L.tp)} €**\n• Risiko/belønning 1 : ${n0(L.rr, 2)} etter gebyrer\n`;
       t += '\nKontroller nivåene, regn ut størrelsen i Journal, og godkjenn selv. Appen handler aldri for deg.';
@@ -149,7 +150,7 @@
     },
     price(c) {
       if (!c.price) return 'Jeg har ikke fått prisen ennå. Sjekk at du har nett.';
-      return `BTC koster nå **${n0(c.price)} €**${c.change != null ? ` (${c.change >= 0 ? '+' : ''}${n0(c.change, 2)} % siste 24 t)` : ''}. Prisen kommer live fra Kraken.`;
+      return `${c.coin || 'BTC'} koster nå **${c.fmt ? c.fmt(c.price) : n0(c.price)} €**${c.change != null ? ` (${c.change >= 0 ? '+' : ''}${n0(c.change, 2)} % siste 24 t)` : ''}. Prisen kommer live fra Kraken.`;
     },
     indicators(c, q) {
       const a = c.a; if (!a || !a.ind || a.ind.rsi == null) return 'Indikatorene er ikke klare ennå.';
@@ -161,7 +162,7 @@
       if (all || has(q, 'trend')) out.push(`**Trend ${c.tf}: ${TR[a.trend]}**, trend ${c.htf}: ${TR[a.htfTrend] || 'ukjent'}. Momentum: ${a.momentum === 'neutral' ? 'nøytralt' : a.momentum}.`);
       if (all || has(q, 'støtte') || has(q, 'motstand')) out.push(`**Støtte:** ${I.supports.map(x => f(x.price)).join(' · ') || 'ingen nær'}\n**Motstand:** ${I.resistances.map(x => f(x.price)).join(' · ') || 'ingen nær'}`);
       if (has(q, 'atr')) out.push(`**ATR (14): ${f(I.atr)} €** – en vanlig candle beveger seg omtrent så mye.`);
-      return `BTC/EUR ${c.tf} akkurat nå:\n\n` + out.join('\n\n');
+      return `${c.coin || 'BTC'}/EUR ${c.tf} akkurat nå:\n\n` + out.join('\n\n');
     },
     size(c) {
       const bal = c.bal || 1000, pct = Math.min(c.pct || 2, 2), fee = c.fee != null ? c.fee : 0.004;
@@ -173,7 +174,7 @@
       const per = Math.abs(entry - stop) + fee * (entry + stop);
       let size = risk / per, capped = false;
       if (size * entry > bal) { size = bal / entry; capped = true; }
-      return `Med konto **${eur(bal, 0)}** og **${n0(pct, 1)} %** risiko kan du tape maks **${eur(risk)}** på handelen.\n\nMed ${src} (inngang ${f(entry)}, stop-loss ${f(stop)}):\n• Kjøp ca. **${n0(size, 6)} BTC** (≈ ${eur(size * entry, 0)})\n• Treffer stop-loss, taper du ca. ${eur(size * per)} inkl. gebyrer.` +
+      return `Med konto **${eur(bal, 0)}** og **${n0(pct, 1)} %** risiko kan du tape maks **${eur(risk)}** på handelen.\n\nMed ${src} (inngang ${f(entry)}, stop-loss ${f(stop)}):\n• Kjøp ca. **${n0(size, size >= 100 ? 1 : size >= 1 ? 3 : 6)} ${c.coin || 'BTC'}** (≈ ${eur(size * entry, 0)})\n• Treffer stop-loss, taper du ca. ${eur(size * per)} inkl. gebyrer.` +
         (capped ? '\n\nObs: størrelsen er begrenset av kontoen din (ingen belåning), så du risikerer litt mindre enn 2 %.' : '') +
         '\n\nRegn det nøyaktig i risikokalkulatoren før du handler.';
     },

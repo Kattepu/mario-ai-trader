@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mario AI Trader</title>
-<meta name="claude:search" content="A dark trading dashboard for BTC/EUR on a 15-minute timeframe, with a candlestick chart, MA50, RSI and volume. It analyses several indicators together to suggest BUY, SELL or WAIT, with entry, stop-loss and take-profit, a 2% risk position calculator, simulated paper trades that need manual approval, and a signal log. Looks like a mobile TradingView-style crypto terminal.">
+<meta name="claude:search" content="A dark trading dashboard for 10 crypto coins (BTC, ETH, SOL and more) against EUR, with a candlestick chart, MA50, RSI and volume. It analyses several indicators together to suggest BUY, SELL or WAIT, with entry, stop-loss and take-profit, a 2% risk position calculator, simulated paper trades that need manual approval, and a signal log. Looks like a mobile TradingView-style crypto terminal.">
 <meta name="theme-color" content="#0d0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -49,6 +49,22 @@
 
 <main class="grid">
 
+  <nav id="coins" class="coinbar" data-view="hjem" aria-label="Velg mynt"></nav>
+
+  <section id="hero" class="card hero" data-view="hjem">
+    <div class="hero-top">
+      <div class="hero-coin"><span id="h-ic" class="coin-ic">B</span><div><b id="h-name">Bitcoin</b><span id="h-pair" class="muted">BTC/EUR</span></div></div>
+      <span id="h-chg" class="pill">–</span>
+    </div>
+    <div id="h-price" class="hero-price">–</div>
+    <div id="h-range" class="range" hidden>
+      <span id="h-lo"></span>
+      <div class="range-bar" title="Pris i forhold til laveste og høyeste siste 24 timer"><i id="h-dot"></i></div>
+      <span id="h-hi"></span>
+    </div>
+    <div class="range-lbl muted"><span>24t lav</span><span>24t høy</span></div>
+  </section>
+
   <section id="chart" class="card chart-card" data-view="hjem">
     <div class="bar">
       <div class="seg tf" role="group" aria-label="Tidsramme">
@@ -64,7 +80,7 @@
         <button data-zoom="384">4d</button>
       </div>
     </div>
-    <div class="legend"><span class="lg ma">MA50</span><span class="lg sup">Støtte</span><span class="lg res">Motstand</span><span class="lg vol">Volum</span></div>
+    <div class="legend"><span class="lg ma">MA50</span><span class="lg sup">Støtte</span><span class="lg res">Motstand</span><span class="lg-ar up">▲ BUY</span><span class="lg-ar dn">▼ SELL</span><span class="lg zone">TP/SL-sone</span></div>
     <canvas id="main-canvas" class="cv-main"></canvas>
     <div class="legend"><span class="lg rsi">RSI (14)</span><span id="rsi-now" class="muted"></span></div>
     <canvas id="rsi-canvas" class="cv-rsi"></canvas>
@@ -103,11 +119,18 @@
       <h2>AI-analyse</h2>
       <span id="analysed-at" class="muted small"></span>
     </div>
-    <div class="signal-row">
-      <div id="signal" class="signal wait">WAIT</div>
-      <div class="conf">
-        <div class="conf-top"><span>Sikkerhet</span><b id="conf-val">0%</b></div>
-        <div class="meter"><i id="conf-bar"></i><span class="mark" title="Krav for signal"></span></div>
+    <div class="sig-hero">
+      <div id="ring" class="ring" style="--p:0" data-sig="WAIT">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="trk" cx="60" cy="60" r="52" pathLength="100"/>
+          <circle class="val" cx="60" cy="60" r="52" pathLength="100"/>
+          <line class="mk" x1="60" y1="1" x2="60" y2="15" transform="rotate(306 60 60)"/>
+        </svg>
+        <div class="ring-in"><div id="signal" class="signal wait">WAIT</div><b id="conf-val">0 %</b><small>sikkerhet</small></div>
+      </div>
+      <div class="sig-side">
+        <p id="sig-sub" class="sig-sub">Venter på data…</p>
+        <div class="count"><div class="count-top"><small>Neste analyse om</small><b id="cd">–</b></div><div class="meter"><i id="cd-bar"></i></div></div>
         <div class="chips">
           <span id="trend" class="chip">Trend –</span>
           <span id="momentum" class="chip">Momentum –</span>
@@ -115,6 +138,7 @@
         </div>
       </div>
     </div>
+    <p class="muted small ring-help">Ringen viser sikkerheten. Streken ved 60 % er kravet for et signal.</p>
     <div id="plan" class="plan" hidden>
       <div><span>Inngang</span><b id="p-entry"></b></div>
       <div><span>Stop-loss</span><b id="p-stop" class="dn"></b></div>
@@ -128,7 +152,7 @@
       <ul id="watch" class="reasons"></ul>
     </div>
     <button id="use-plan" class="btn ghost" hidden>Bruk nivåene i risikokalkulatoren</button>
-    <p class="note">Spot uten belåning: SELL betyr å selge BTC du allerede eier, ikke shorting.</p>
+    <p class="note">Spot uten belåning: SELL betyr å selge mynten du allerede eier, ikke shorting.</p>
   </section>
 
   <section class="card stats-card" data-view="hjem">
@@ -143,13 +167,22 @@
     <button class="btn ghost" data-go="skanner">Åpne skanneren</button>
   </section>
 
+  <section id="stat" class="card stat-card" data-view="journal">
+    <div class="card-head"><h2>Statistikk</h2>
+      <div class="seg" role="group" aria-label="Velg statistikk"><button data-eq="me">Mine handler</button><button data-eq="bt">Strategien</button></div>
+    </div>
+    <div id="stat-tiles" class="tiles"></div>
+    <div id="eq" class="eq"></div>
+    <p id="stat-note" class="muted small"></p>
+  </section>
+
   <section id="risiko" class="card risk-card" data-view="journal">
     <h2>Risikokalkulator</h2>
     <form id="risk-form" class="form" autocomplete="off">
       <label>Kontostørrelse (EUR)<input id="r-bal" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
       <label>Risiko per handel (%)<input id="r-pct" type="number" inputmode="decimal" min="0.1" max="2" step="0.1" value="2"></label>
       <label>Retning
-        <select id="r-dir"><option value="1">BUY (kjøp)</option><option value="-1">SELL (selg BTC du eier)</option></select>
+        <select id="r-dir"><option value="1">BUY (kjøp)</option><option value="-1">SELL (selg mynt du eier)</option></select>
       </label>
       <label>Gebyr per side (%)<input id="r-fee" type="number" inputmode="decimal" min="0" step="0.01" value="0.40"></label>
       <label>Inngang (EUR)<input id="r-entry" type="number" inputmode="decimal" step="any"></label>
@@ -219,6 +252,7 @@
 
   <section class="card about-card" data-view="innstillinger">
     <h2>Om appen</h2>
+    <button id="guide-open" class="btn ghost guide-btn">Vis guiden igjen</button>
     <ul class="reasons">
       <li class="pos">Bare offentlig markedsdata fra Kraken. Ingen API-nøkler, ingen innlogging.</li>
       <li class="pos">Ingen automatisk handel, ingen uttak, ingen futures eller belåning.</li>
@@ -251,7 +285,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.17 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.18 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 
@@ -262,6 +296,49 @@
   <button data-tab="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/></svg><span>Journal</span></button>
   <button data-tab="innstillinger"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Innstillinger</span></button>
 </nav>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="guide" class="dlg guide">
+  <div class="slide">
+    <div class="g-art">👋</div>
+    <h2>Velkommen, Mario!</h2>
+    <p>Dette er din egen AI-trader. Den følger med på <b>10 mynter</b> på Kraken, finner gode oppsett og hjelper deg å handle med kontroll.</p>
+    <p class="muted small">Ta 30 sekunder og se hvordan den virker.</p>
+  </div>
+  <div class="slide" hidden>
+    <div class="g-art">📈</div>
+    <h2>Hjem</h2>
+    <p><b>Trykk på en mynt</b> i stripen øverst for å se chart og analyse for den. Prisen blinker grønt eller rødt når den endrer seg.</p>
+    <p>I chartet viser <b class="up">▲ BUY</b> og <b class="dn">▼ SELL</b> tidligere signaler. Den grønne sonen er take-profit, den røde er stop-loss.</p>
+  </div>
+  <div class="slide" hidden>
+    <div class="g-art">🎯</div>
+    <h2>AI-analysen</h2>
+    <p>Ringen viser hvor <b>sikker</b> analysen er. Først over <b>60 %</b> og med alle regler oppfylt blir det BUY eller SELL. Ellers står det <b>WAIT</b> – og det er helt normalt.</p>
+    <p>Nedtellingen viser når neste candle lukker og analysen kjøres igjen. Bruk <b>4t</b> for flest gode signaler.</p>
+  </div>
+  <div class="slide" hidden>
+    <div class="g-art">🤖</div>
+    <h2>AI, Skanner og Journal</h2>
+    <p><b>AI</b>: spør Mario AI om alt – også «var det noen signaler i natt?».<br><b>Skanner</b>: alle 10 mynter sortert etter hva som er mest interessant.<br><b>Journal</b>: risikokalkulator, papirhandel og statistikk med kontokurve.</p>
+  </div>
+  <div class="slide" hidden>
+    <div class="g-art">🛡️</div>
+    <h2>Du har kontrollen</h2>
+    <ul class="reasons">
+      <li class="pos">Maks 2 % risiko per handel</li>
+      <li class="pos">Bare spot – ingen belåning eller futures</li>
+      <li class="pos">Ingen handel uten at du godkjenner</li>
+      <li class="pos">Ingen API-nøkler. Appen kan aldri handle eller ta ut penger</li>
+    </ul>
+  </div>
+  <div id="g-dots" class="g-dots"></div>
+  <div class="dlg-btns">
+    <button id="g-skip" class="btn ghost">Hopp over</button>
+    <button id="g-next" class="btn primary">Neste</button>
+  </div>
+</dialog>
 
 <dialog id="confirm" class="dlg">
   <form method="dialog" id="confirm-form">

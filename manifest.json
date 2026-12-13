@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Mario AI Trader",
   "short_name": "Mario Trader",
-  "description": "BTC/EUR trading-dashboard med analyse, risikokalkulator og papirhandel.",
+  "description": "Trading-dashboard for 10 kryptomynter med AI-analyse, skanner, risikokalkulator og papirhandel.",
   "lang": "nb",
   "start_url": "./",
   "scope": "./",

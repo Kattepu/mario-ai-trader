@@ -9,7 +9,11 @@ Et trading-dashboard for **BTC/EUR** med valgfri tidsramme: **15m, 1t eller 4t**
 
 ## Hva appen gjør
 
-**Fanene nederst:** Hjem (chart, AI-analyse, indikatorer og AI-radar) · AI (chat med Mario AI) · Skanner (10 mynter) · Journal (risikokalkulator, simulerte handler, signallogg, backtest) · Innstillinger (varsler, AI-overvåking).
+**Alle 10 mynter i hovedvisningen (v1.18):** Myntstripen øverst på Hjem viser pris og endring for alle myntene (én Ticker-forespørsel hvert 20. sekund). Trykk på en mynt for å få chart, AI-analyse, risikokalkulator og papirhandel for den. Valget lagres (`mat.coin`), og hver mynt har egen signallogg. Lenken `?coin=ETHEUR&tf=240` åpner en mynt direkte (brukes av varslene).
+
+**Utseende (v1.18):** Hero-kort med stor live-pris som blinker grønt/rødt, 24t-spenn (lav–høy), sikkerhetsring med strek ved 60 %-kravet, nedtelling til neste analyse, chart med ▲ BUY / ▼ SELL-piler og grønne/røde take-profit/stop-loss-soner for tidligere signaler (fra backtesten), det aktive signalet og dine åpne papirhandler. Journal har **Statistikk** med kontokurve, treffprosent og snitt-R for dine handler, eller fasiten for strategien på mynten. En kort guide vises første gang (Innstillinger → Vis guiden igjen).
+
+**Fanene nederst:** Hjem (myntstripe, pris, chart, AI-analyse, indikatorer og AI-radar) · AI (chat med Mario AI) · Skanner (10 mynter) · Journal (statistikk, risikokalkulator, simulerte handler, signallogg, backtest) · Innstillinger (varsler, AI-overvåking).
 
 **Mario AI** (`js/assistant.js`) er en chat-assistent som kjører helt på telefonen, uten API-nøkler. Den svarer med live-data fra appen (analysen nå, indikatorer, posisjonsstørrelse, skanneren, en bestemt mynt, dine handler) og forklarer trading-begreper fra en kunnskapsbase. Nye temaer legges til i `KB`-listen.
 
@@ -159,6 +163,7 @@ Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivi
 | 1d | Push-varsler til iPhonen ved BUY/SELL på 1t og 4t (GitHub Actions) | ✅ |
 | 1e | Strategiforskning på 10 mynter: trendfiltre, «Test på 10 mynter» i appen | ✅ |
 | 1f | Take-profit = 3 R (testet mot trailing stop) | ✅ |
+| 1k | Alle 10 mynter i hovedvisningen, nytt design (hero, sikkerhetsring, nedtelling), signalpiler og TP/SL-soner i chartet, statistikk med kontokurve, guide | ✅ v1.18 |
 | 1j | Testet 15m-inngang etter 4t-signal: dagens inngang er best | ✅ |
 | 1i | Claude-chat via egen server (Cloudflare Worker), innebygd assistent som reserve | ✅ |
 | 1h | Mario AI chat-assistent i AI-fanen; AI-analysen tilbake på Hjem | ✅ |

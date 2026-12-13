@@ -10,7 +10,8 @@
   'use strict';
   const REST = 'https://api.kraken.com/0/public';
   const WS = 'wss://ws.kraken.com/v2';
-  const PAIR_REST = 'XBTEUR', PAIR_WS = 'BTC/EUR';
+  let PAIR_REST = 'XBTEUR', PAIR_WS = 'BTC/EUR'; // byttes med setPair()
+  const setPair = (rest, ws) => { PAIR_REST = rest; PAIR_WS = ws; };
   let INTERVAL = 15; // minutter per candle: 15, 60 eller 240
   const setTimeframe = m => { INTERVAL = m; };
 
@@ -45,6 +46,18 @@
     const d = res[Object.keys(res)[0]];
     const last = +d.c[0], open = +d.o;
     return { last, bid: +d.b[0], ask: +d.a[0], high: +d.h[1], low: +d.l[1], changePct: (last - open) / open * 100 };
+  }
+
+  // Pris og dagsendring for alle myntene i ÉN forespørsel (myntstripen øverst).
+  async function tickers(coins) {
+    const res = await fetchJson(`${REST}/Ticker?pair=${coins.map(c => c.pair).join(',')}`);
+    const out = {};
+    Object.keys(res).forEach(k => {
+      const c = coins.find(x => x.pair === k || x.key === k); if (!c) return;
+      const d = res[k], last = +d.c[0], open = +d.o;
+      out[c.pair] = { last, high: +d.h[1], low: +d.l[1], changePct: (last - open) / open * 100 };
+    });
+    return out;
   }
 
   const fromWs = d => ({ t: Date.parse(d.interval_begin) / 1000, o: +d.open, h: +d.high, l: +d.low, c: +d.close, v: +d.volume });
@@ -109,5 +122,5 @@
     return () => { stopped = true; ws && ws.close(); };
   }
 
-  root.Kraken = { loadCandles, candlesPair, tickerRest, live, setTimeframe };
+  root.Kraken = { loadCandles, candlesPair, tickerRest, tickers, live, setTimeframe, setPair };
 })(window);

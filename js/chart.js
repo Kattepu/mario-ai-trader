@@ -55,7 +55,7 @@
     return { g, w, h };
   }
 
-  const pf = p => Math.round(p).toLocaleString('nb-NO');
+  const pf0 = p => Math.round(p).toLocaleString('nb-NO');
   const p2 = n => n.toString().padStart(2, '0');
   const tf = (t, long) => { const d = new Date(t * 1000); const hm = p2(d.getHours()) + ':' + p2(d.getMinutes()); return long ? p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + ' ' + hm : hm; };
 
@@ -69,6 +69,7 @@
       ma: css('--ma'), sup: css('--up'), res: css('--down'), acc: css('--accent'), ink: css('--ink'),
     };
     const { candles, ma, rsi, levels, plan } = this.data;
+    const pf = this.data.fmt || pf0;
     const longT = (this.data.tf || 900) >= 3600; // vis dato på 1t og 4t
     const N = candles.length;
     const end = N - this.offset, start = Math.max(0, end - this.count);
@@ -148,6 +149,31 @@
     });
     g.globalAlpha = 1;
 
+    // ---------- soner: take-profit (grønn) og stop-loss (rød) ----------
+    // Historiske signaler fra backtesten: fra inngang til der handelen endte.
+    const idx = new Map(items.map((k, i) => [k.t, i]));
+    const tfS = this.data.tf || 900;
+    const firstT = items.length ? items[0].t : 0, lastT = items.length ? items[items.length - 1].t : 0;
+    const iOf = t => idx.has(t) ? idx.get(t) : t < firstT ? 0 : Math.min(items.length, Math.ceil((t - firstT) / tfS));
+    g.save(); g.beginPath(); g.rect(left, 0, plotW, 6 + priceH); g.clip();
+    const zone = (i0, i1, entry, stop, tp, a) => {
+      const xa = left + i0 * step, xb = Math.min(left + plotW, left + i1 * step);
+      if (xb <= xa) return;
+      g.globalAlpha = a;
+      g.fillStyle = C.up; g.fillRect(xa, Math.min(y(entry), y(tp)), xb - xa, Math.abs(y(tp) - y(entry)));
+      g.fillStyle = C.down; g.fillRect(xa, Math.min(y(entry), y(stop)), xb - xa, Math.abs(y(stop) - y(entry)));
+      g.globalAlpha = Math.min(1, a * 4); g.strokeStyle = C.ink; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(xa, Math.round(y(entry)) + 0.5); g.lineTo(xb, Math.round(y(entry)) + 0.5); g.stroke();
+      g.globalAlpha = 1;
+    };
+    const trades = (this.data.trades || []).filter(tr => tr.t <= lastT && (!tr.exitT || tr.exitT >= firstT));
+    trades.forEach(tr => zone(iOf(tr.t) + 1, tr.exitT ? iOf(tr.exitT) + 1 : this.count, tr.entry, tr.stop, tr.tp, 0.13));
+    // Signalet akkurat nå
+    if (plan && this.data.signalT && idx.has(this.data.signalT)) zone(idx.get(this.data.signalT) + 1, this.count + 2, plan.entry, plan.stop, plan.tp, 0.16);
+    // Dine åpne papirhandler
+    (this.data.mine || []).forEach(t => { if (t.openedAt >= firstT - tfS) zone(iOf(t.openedAt - tfS + 1), this.count + 2, t.entry, t.stop, t.tp, 0.1); });
+    g.restore();
+
     // candles
     items.forEach((k, i) => {
       const x = left + i * step, cx = Math.round(x + step / 2) + 0.5;
@@ -167,6 +193,31 @@
       started ? g.lineTo(x, y(m)) : g.moveTo(x, y(m)); started = true;
     });
     g.stroke();
+
+    // ---------- piler: BUY ▲ under candlen, SELL ▼ over, og resultat i R ----------
+    g.font = '600 10px system-ui, -apple-system, sans-serif'; g.textAlign = 'center';
+    const arrowAt = (t, dir) => {
+      const i = idx.get(t); if (i == null) return;
+      const k = items[i], cx = left + i * step + step / 2, s = Math.max(4, Math.min(7, step * 0.55));
+      const col = dir === 1 ? C.up : C.down;
+      const yy = dir === 1 ? y(k.l) + 5 : y(k.h) - 5;
+      g.fillStyle = col; g.beginPath();
+      g.moveTo(cx, yy); g.lineTo(cx - s, yy + dir * s * 1.5); g.lineTo(cx + s, yy + dir * s * 1.5); g.closePath(); g.fill();
+      if (step >= 3) { g.fillText(dir === 1 ? 'BUY' : 'SELL', cx, yy + dir * (s * 1.5 + 8)); }
+    };
+    trades.forEach(tr => {
+      arrowAt(tr.t, tr.signal === 'BUY' ? 1 : -1);
+      if (tr.exitT && idx.has(tr.exitT)) {
+        const i = idx.get(tr.exitT), cx = left + i * step + step / 2, ey = y(tr.exit);
+        g.fillStyle = tr.R >= 0 ? C.up : C.down;
+        g.beginPath(); g.arc(cx, ey, 3, 0, Math.PI * 2); g.fill();
+        const txt = (tr.R >= 0 ? '+' : '') + tr.R.toFixed(1).replace('.', ',') + 'R';
+        g.fillStyle = C.ink; g.fillText(txt, Math.min(cx, left + plotW - 16), ey + (tr.outcome === 'win' === (tr.signal === 'BUY') ? -10 : 11));
+      }
+    });
+    if (plan && this.data.signalT) arrowAt(this.data.signalT, plan.dir);
+    g.textAlign = 'left'; g.font = '11px system-ui, -apple-system, sans-serif';
+    (this.data.mine || []).forEach(t => hline(t.entry, C.acc, 'Din handel', [4, 3]));
 
     // siste pris
     if (this.offset === 0 && items.length) {
