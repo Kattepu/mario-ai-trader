@@ -99,6 +99,7 @@ jobs:
       - name: Fortell appen hvor serveren er
         if: env.SKIP != '1'
         run: |
+          git checkout -- ordre/wrangler.toml   # KV-id ble satt inn bare for utrullingen
           printf '{ "url": "%s" }\n' "$URL" > ordre-config.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
