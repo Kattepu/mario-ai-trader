@@ -21,7 +21,6 @@ export async function handle(req, env, deps = {}) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   const path = new URL(req.url).pathname;
   if (req.method === 'GET' && path === '/') return json(req, { ok: true, navn: 'Mario AI ordre-server', modus: settings(env).live ? 'ekte' : 'tørrkjøring' });
-  if (req.method !== 'POST') return json(req, { feil: 'Ikke funnet.' }, 404);
   if (req.method === 'GET' && path === '/diag') {
     // Diagnose: når serveren Kraken? (bare offentlige data, ingen nøkler)
     const tests = { plain: {}, ua: { headers: { 'User-Agent': 'mario-ordre/1.0', Accept: 'application/json' } } };
@@ -31,6 +30,7 @@ export async function handle(req, env, deps = {}) {
     }
     return json(req, out);
   }
+  if (req.method !== 'POST') return json(req, { feil: 'Ikke funnet.' }, 404);
   const routes = { '/status': status, '/forslag': forslag, '/ordre': ordre, '/stopp': stopp, '/lukk': lukkManuelt };
   const fn = routes[path];
   if (!fn) return json(req, { feil: 'Ikke funnet.' }, 404);
