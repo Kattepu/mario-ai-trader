@@ -11,6 +11,9 @@
   const num = (n, d = 0) => n == null || !isFinite(n) ? '–' : n.toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d });
   const pct = (n, d = 2) => (n >= 0 ? '+' : '') + num(n, d) + ' %';
   const time = t => new Date(t * 1000).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const hm = t => new Date(t * 1000).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+  // «søn. 09:00–10:00» – hele candlen (start–slutt), ikke bare starttiden
+  const span2 = (t, step) => `${time(t)}–${hm(t + step)}`;
 
   // ---------- lagring ----------
   const store = {
@@ -219,7 +222,8 @@
     const hName = { bullish: 'opp', bearish: 'ned', sideways: 'sidelengs', unknown: 'ukjent' }[a.htfTrend] || '–';
     $('htf').textContent = `Trend ${HTF_NAME}: ${hName}`;
     $('htf').className = 'chip ' + (a.htfTrend === 'bullish' ? 'bull' : a.htfTrend === 'bearish' ? 'bear' : '');
-    $('analysed-at').textContent = 'Lukket candle ' + time(a.time);
+    $('analysed-at').textContent = `Candle ${span2(a.time, TF)} · neste ${hm(a.time + 2 * TF)}`;
+    $('analysed-at').title = 'Analysen bruker bare ferdige (lukkede) candles. Neste analyse kommer når den pågående candlen lukker.';
 
     const show = a.signal !== 'WAIT';
     $('plan').hidden = !show; $('use-plan').hidden = !show;
@@ -786,7 +790,7 @@
         <div><span>Take-profit</span><b class="up">${fp(L.tp)}</b></div><div><span>Risiko/belønning</span><b>1 : ${num(L.rr, 2)}</b></div></div>` : ''}
       <h3>Begrunnelse</h3><ul class="reasons">${r.reasons.map(x => `<li class="${x.k}">${esc(x.t)}</li>`).join('')}</ul>
       ${r.watch.length ? `<h3>Hva jeg følger med på</h3><ul class="reasons">${r.watch.map(w => `<li class="neu">${esc(w)}</li>`).join('')}</ul>` : ''}
-      <p class="muted small">Lukket candle ${esc(time(r.t))}. Pris i EUR.</p>
+      <p class="muted small">Analysert på candle ${esc(span2(r.t, STF * 60))} (siste ferdige). Pris i EUR.</p>
     </div>`;
   }
 
