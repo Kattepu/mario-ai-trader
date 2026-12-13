@@ -12,6 +12,10 @@ on:
         description: 'Send et testvarsel til iPhonen'
         type: boolean
         default: true
+      test_buy:
+        description: 'Send et eksempel på et BUY-varsel (merket TEST)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write                   # for å lagre hvilke signaler som er varslet (notifier/state.json)
@@ -39,6 +43,7 @@ jobs:
           RADAR_TF: '240'           # AI-radar-varsler (RSI, brudd, volum, trend, oppsett) på 4t. Tom = av
           RADAR_KINDS: 'setup,breakout,trend,volume,rsi'
           TEST: ${{ inputs.test == true }}
+          TEST_BUY: ${{ inputs.test_buy == true }}
           VARSEL_NOKKEL: ${{ secrets.VARSEL_NOKKEL }}
         run: node notifier/check.js
       - name: Lagre varselstatus

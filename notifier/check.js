@@ -28,6 +28,7 @@ const FEE = parseFloat(process.env.FEE || '0.004');
 const RADAR_TF = (process.env.RADAR_TF || '240').split(',').filter(Boolean).map(Number);
 const RADAR_KINDS = (process.env.RADAR_KINDS || 'setup,breakout,trend,volume,rsi').split(',');
 const TEST = process.env.TEST === 'true';
+const TEST_BUY = process.env.TEST_BUY === 'true'; // send et eksempel på et BUY-varsel (merket TEST)
 const STATE_FILE = path.join(__dirname, 'state.json');
 const NAMES = { 15: '15m', 60: '1t', 240: '4t' };
 const fmt = A.fmt;
@@ -80,7 +81,7 @@ async function send(payload) {
   for (const k of Object.keys(state)) if (/^\d+$/.test(k)) { state['XBTEUR-' + k] = state[k]; delete state[k]; }
   const now = Date.now() / 1000;
   const summary = [];
-  let errors = 0, total = 0;
+  let errors = 0, total = 0, btc4 = null;
 
   for (const tf of TIMEFRAMES) {
     const name = NAMES[tf] || tf + 'm';
@@ -95,6 +96,7 @@ async function send(payload) {
         const fresh = age < Math.max(tf * 60, 2700);
         console.log(`${name} ${coin.name}: ${a.signal} (${a.confidence} %) · radar: ${ev.map(e => e.short).join(', ') || '–'}${fresh ? '' : ' (gammel candle)'}`);
         if (coin.pair === 'XBTEUR') summary.push(`BTC ${name}: ${a.signal}`);
+        if (coin.pair === 'XBTEUR' && tf === 240) btc4 = { a, price: closed[closed.length - 1].c };
 
         // 1) Ekte signal: eget varsel, bare én gang per candle.
         const key = `${coin.pair}-${tf}`;
@@ -134,6 +136,19 @@ async function send(payload) {
         tag: `radar-${tf}-${Math.floor(now / (tf * 60))}`,
       });
     }
+  }
+
+  // Eksempel på et BUY-varsel: ekte BTC-pris, nivåer etter samme regler
+  // (stop 1,5 ATR under, take-profit 3 R). Tydelig merket TEST – ikke et signal.
+  if (TEST_BUY && btc4 && btc4.a.ind && btc4.a.ind.atr) {
+    const entry = btc4.price, stop = entry - 1.5 * btc4.a.ind.atr, tp = entry + 3 * (entry - stop);
+    const ok = await send({
+      title: `🧪 TEST · BUY BTC/EUR (4t) · 72 %`,
+      body: `Inngang ${fmt(entry)} · Stop-loss ${fmt(stop)} · Take-profit ${fmt(tp)} · R/R 1:3,0. DETTE ER BARE EN TEST – ikke et ekte signal.`,
+      url: `${APP_URL}?coin=XBTEUR&tf=240`,
+      tag: 'test-buy',
+    });
+    if (!ok) errors = total;
   }
 
   if (TEST) {
