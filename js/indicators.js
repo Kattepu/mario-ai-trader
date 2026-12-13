@@ -98,7 +98,9 @@
     const clusters = [];
     for (const p of pts) {
       const last = clusters[clusters.length - 1];
-      if (last && p - last.max <= tol) {
+      // Slå sammen bare hvis punktet ligger nær snittet av sonen (hindrer at
+      // en lang kjede av punkter blir til én altfor bred sone).
+      if (last && p - last.sum / last.n <= tol) {
         last.sum += p; last.n++; last.max = p;
       } else clusters.push({ sum: p, n: 1, max: p });
     }
