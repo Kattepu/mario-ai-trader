@@ -1206,7 +1206,14 @@
     if (ok) b.textContent = Robot.live() ? '🤖 Send EKTE ordre til roboten…' : '🤖 Send til roboten (tørrkjøring)…';
   }
   $('robot-btn').addEventListener('click', () => { const a = S.analysis; if (a) Robot.openOrder(COIN.pair, TFM, a.time, COIN.name); });
-  Robot.init({ toast, view: () => view, onChange: robotBtn });
+  // Øvelse: åpner robot-dialogen med et øvelsessignal (bare tørrkjøring, lekepenger).
+  const ovelse = () => Robot.openOrder(COIN.pair, TFM === 60 ? 60 : 240, null, COIN.name, { ovelse: true });
+  let ovelseFraVarsel = qp.get('ovelse') === '1';
+  if (ovelseFraVarsel) { const u = new URL(location.href); u.searchParams.delete('ovelse'); history.replaceState(null, '', u); }
+  Robot.init({ toast, view: () => view, ovelse, onChange: () => {
+    robotBtn();
+    if (ovelseFraVarsel && Robot.ready()) { ovelseFraVarsel = false; setTimeout(ovelse, 400); }
+  } });
 
   renderStrip();
   pollTickers();

@@ -146,10 +146,19 @@ export async function forslag(input, ctx) {
   const all = await kraken.candles(coin.pair, tf);
   const nowS = now / 1000, cl = all.filter(k => k.t + tf * 60 <= nowS);
   const a = Analysis.analyze(cl, { fee: S.fee });
-  const base = { pair: coin.pair, coin: coin.name, tf, t: a.time, signal: a.signal, conf: a.confidence, modus: S.live ? 'ekte' : 'tørrkjøring' };
-  if (a.signal === 'SELL') return Object.assign(base, { feil: 'SELL betyr å selge mynt du eier. Roboten kjøper bare (BUY) foreløpig.' });
-  if (a.signal !== 'BUY') return Object.assign(base, { feil: `Analysen sier ${a.signal} på ${coin.name} ${tf === 60 ? '1t' : '4t'} nå – ingen ordre.` });
-  if (input.t && +input.t !== a.time) return Object.assign(base, { feil: 'Signalet du så er utdatert – en ny candle har lukket. Åpne appen på nytt.' });
+  const ovelse = input.ovelse === true;
+  const base = { pair: coin.pair, coin: coin.name, tf, t: a.time, signal: ovelse ? 'BUY' : a.signal, conf: ovelse ? 72 : a.confidence, modus: S.live ? 'ekte' : 'tørrkjøring', ovelse };
+  if (ovelse && S.live) return Object.assign(base, { feil: 'Øvelse er bare mulig i tørrkjøring.' });
+  if (ovelse) {
+    // ØVELSE: later som det er et BUY-signal nå. Stop-loss 1,5 ATR under prisen, take-profit 3R over.
+    // Bare tørrkjøring – sendes aldri som ekte ordre.
+    const c = (await kraken.ticker(coin.pair)).ask, atr = a.ind.atr; // fra prisen nå
+    a.levels = { entry: c, stop: c - 1.5 * atr, tp: c + 4.5 * atr };
+    a.reasons = [{ k: 'pos', t: 'ØVELSE: dette er et øvelsessignal, ikke et ekte BUY-signal.' }];
+  }
+  else if (a.signal === 'SELL') return Object.assign(base, { feil: 'SELL betyr å selge mynt du eier. Roboten kjøper bare (BUY) foreløpig.' });
+  else if (a.signal !== 'BUY') return Object.assign(base, { feil: `Analysen sier ${a.signal} på ${coin.name} ${tf === 60 ? '1t' : '4t'} nå – ingen ordre.` });
+  if (!ovelse && input.t && +input.t !== a.time) return Object.assign(base, { feil: 'Signalet du så er utdatert – en ny candle har lukket. Åpne appen på nytt.' });
 
   const L = a.levels, tk = await kraken.ticker(coin.pair), info = await kraken.pairInfo(coin.pair);
   const price = tk.ask; // markedskjøp fylles omtrent til ask
@@ -168,7 +177,7 @@ export async function forslag(input, ctx) {
 
   let saldo, saldoKilde;
   if (S.live || kraken.hasKey) { saldo = await kraken.eur(); saldoKilde = 'Kraken'; }
-  else { saldo = S.simSaldo - open.reduce((s, h) => s + h.belop, 0) + handler.filter(h => h.status === 'lukket').reduce((s, h) => s + (h.pnl || 0), 0); saldoKilde = 'simulert'; }
+  else { saldo = S.simSaldo - open.reduce((s, h) => s + h.belop, 0) + handler.filter(h => h.status === 'lukket' && !h.ovelse).reduce((s, h) => s + (h.pnl || 0), 0); saldoKilde = 'simulert'; }
   if (S.live) add(kraken.hasKey, 'Kraken-nøkkel er lagt inn.');
 
   // 2 %-regelen (inkludert gebyrer), begrenset av maksbeløp og saldo. Aldri belåning.
@@ -206,6 +215,7 @@ export async function ordre(input, ctx) {
   const sl = { ordertype: 'stop-loss', type: 'sell', pair: f.pair, price: p.stop.toFixed(p.dec), volume: p.vol.toFixed(p.lot), userref: String(ref) };
   const h = { id: String(now), ref, pair: f.pair, coin: f.coin, tf: f.tf, signalT: f.t, conf: f.conf, apnet: Math.floor(now / 1000),
     pris: p.pris, stop: p.stop, tp: p.tp, vol: p.vol, belop: p.belop, maksTap: p.maksTap, modus: S.live ? 'ekte' : 'tørrkjøring', status: 'åpen', logg: [] };
+  if (f.ovelse) h.ovelse = true;
   const logg = t => h.logg.push({ t: Math.floor(Date.now() / 1000), m: t });
 
   if (!S.live) {
@@ -216,6 +226,7 @@ export async function ordre(input, ctx) {
       logg(`Kraken godtok kjøpet (bare sjekket): ${v1.descr && v1.descr.order}`);
       logg(`Kraken godtok stop-loss (bare sjekket): ${v2.descr && v2.descr.order}`);
     } else logg('Simulert: ingen Kraken-nøkkel ennå, så ordren ble bare regnet ut.');
+    if (h.ovelse) logg('ØVELSE: dette var en øvelsesordre. Den teller ikke i saldoen eller i «tap på rad».');
     logg(`TØRRKJØRING: ville kjøpt ${p.vol} ${f.coin} for ca. ${fmt(p.belop)} €, stop-loss ${fmt(p.stop)}, take-profit ${fmt(p.tp)}.`);
   } else {
     const r = await kraken.addOrder(buy);
@@ -227,7 +238,7 @@ export async function ordre(input, ctx) {
   const handler = await db.get('handler', []);
   handler.unshift(h);
   await db.put('handler', handler.slice(0, 100));
-  return { ok: true, handel: h, melding: S.live ? 'Ordren er sendt til Kraken.' : 'Tørrkjøring: ordren ble sjekket, men IKKE sendt. Følg den i Journal.' };
+  return { ok: true, handel: h, melding: S.live ? 'Ordren er sendt til Kraken.' : h.ovelse ? 'Øvelse: roboten «kjøpte» – følg handelen i Journal 🤖' : 'Tørrkjøring: ordren ble sjekket, men IKKE sendt. Følg den i Journal.' };
 }
 
 // Ekte modus: når kjøpet er fylt, legg inn stop-loss hos Kraken for mengden vi faktisk fikk.
@@ -284,7 +295,7 @@ export async function tikk(ctx) {
     } catch (e) { logg('Feil ved sjekk: ' + e.message); endret = true; }
   }
   // 3 tap på rad → stopp roboten
-  const lukket = handler.filter(h => h.status === 'lukket').sort((a, b) => b.lukket - a.lukket);
+  const lukket = handler.filter(h => h.status === 'lukket' && !h.ovelse).sort((a, b) => b.lukket - a.lukket);
   const rekke = lukket.slice(0, S.tapPaRad);
   const stoppet = await db.get('stoppet', { on: false });
   if (!stoppet.on && rekke.length === S.tapPaRad && rekke.every(h => h.pnl < 0) && !rekke.some(h => h.lukket <= (stoppet.t || 0) / 1000)) {

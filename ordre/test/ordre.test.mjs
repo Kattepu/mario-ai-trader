@@ -161,4 +161,30 @@ await test('Ekte modus (bare når LIVE_ORDRE=ja): kjøp, stop-loss hos Kraken, t
   assert.ok(k2.calls.some(c => c[0] === 'add' && c[1].type === 'sell' && c[1].ordertype === 'market'));
 });
 
+await test('Øvelse: virker uten ekte BUY-signal, bare i tørrkjøring, og teller ikke som tap', async () => {
+  const env = mkEnv();
+  const k = fakeKraken({ ask });
+  k.candles = async (pair, tf) => tf === 1 ? [] : F.candles.slice(0, F.i - 3); // ikke BUY her
+  const vanlig = await call(env, k, '/forslag', { pair: F.pair, tf: F.tf });
+  assert.ok(vanlig.j.feil, 'uten øvelse skal det ikke gå');
+  const { j } = await call(env, k, '/forslag', { pair: F.pair, tf: F.tf, ovelse: true });
+  assert.equal(j.ok, true, JSON.stringify(j));
+  assert.equal(j.ovelse, true);
+  assert.ok(j.plan.stop < j.plan.pris && j.plan.tp > j.plan.pris);
+  assert.ok(j.plan.belop <= 200 && j.plan.risikoPct <= 2.0001);
+  assert.ok((await call(env, k, '/ordre', { pair: F.pair, tf: F.tf, ovelse: true, pin: '0000' })).j.feil);
+  const o = await call(env, k, '/ordre', { pair: F.pair, tf: F.tf, ovelse: true, pin: '4821' });
+  assert.equal(o.j.ok, true); assert.equal(o.j.handel.ovelse, true);
+  assert.equal(k.calls.filter(c => c[0] === 'add').length, 0, 'ingen ordre til Kraken');
+  // stop-loss treffes → lukket, men roboten stoppes ikke og saldoen påvirkes ikke
+  const h = o.j.handel;
+  k.candles = async () => [{ t: h.apnet + 60, o: h.pris, h: h.pris, l: h.stop * 0.99, c: h.stop * 0.99 }];
+  await tikk({ env: Object.assign({}, env), db: makeDb(env.DB), kraken: k });
+  const st = (await call(env, k, '/status', {})).j;
+  assert.equal(st.handler[0].status, 'lukket'); assert.ok(st.handler[0].pnl < 0);
+  // ekte modus: øvelse avvises
+  const live = await call(mkEnv({ LIVE_ORDRE: 'ja' }), fakeKraken({ ask, hasKey: true }), '/forslag', { pair: F.pair, tf: F.tf, ovelse: true });
+  assert.match(live.j.feil, /tørrkjøring/);
+});
+
 console.log(`\n${pass} tester bestått – alt OK`);

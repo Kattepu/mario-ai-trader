@@ -64,6 +64,7 @@
     $('rb-setup').hidden = harKey;
     $('rb-keybox').hidden = !harKey || !!(S && !S.feil);
     $('rb-ctrl').hidden = !(S && !S.feil);
+    if (!(S && !S.feil)) $('rb-ovelse').hidden = true;
     if (harKey) $('rb-secret').value = R.key.secret;
     let t;
     if (!harKey) t = 'Steg 1: velg en PIN-kode og lag ordre-nøkkelen for denne telefonen.';
@@ -74,6 +75,7 @@
       t = `${modusTag(S.modus)} ${S.stoppet && S.stoppet.on ? `<b class="dn">Stoppet</b> – ${esc(S.stoppet.grunn || '')}` : '<b class="up">Klar</b>'}<br>`
         + (S.kraken ? `Kraken koblet til ✓${S.saldo != null ? ` · saldo ${num(S.saldo)} €` : ''}${S.saldoFeil ? ` · <span class="dn">${esc(S.saldoFeil)}</span>` : ''}` : `Kraken-nøkkel ikke lagt inn – tørrkjøring med simulert saldo ${num(S.grenser.simSaldo, 0)} €.`)
         + `<br><span class="muted small">Grenser: maks ${num(S.grenser.maksEur, 0)} € per handel · maks ${num(S.grenser.risiko, 0)} % risiko · maks ${S.grenser.maksApne} åpne · stopper etter ${S.grenser.stoppEtterTap} tap på rad.</span>`;
+      $('rb-ovelse').hidden = S.modus === 'ekte';
       $('rb-stop').hidden = !!(S.stoppet && S.stoppet.on);
       $('rb-start').hidden = !(S.stoppet && S.stoppet.on);
     }
@@ -90,13 +92,13 @@
     card.dataset.off = R.key && R.url ? '0' : '1';
     if (R.ctx && R.ctx.view() === 'journal') card.hidden = card.dataset.off === '1';
     if (!S || S.feil) { box.innerHTML = '<p class="muted small">Ingen kontakt med ordre-serveren.</p>'; return; }
-    const done = list.filter(h => h.status === 'lukket');
+    const done = list.filter(h => h.status === 'lukket' && !h.ovelse);
     const sum = done.reduce((s, h) => s + (h.pnl || 0), 0), sumR = done.reduce((s, h) => s + (h.R || 0), 0);
     $('rb-sum').innerHTML = done.length ? `${done.length} lukket · <b class="${sum >= 0 ? 'up' : 'dn'}">${sum >= 0 ? '+' : ''}${num(sum)} €</b> · ${sumR >= 0 ? '+' : ''}${num(sumR, 1)} R` : '';
     box.innerHTML = list.length ? list.map(h => {
       const open = h.status !== 'lukket';
       return `<details class="rb-h ${open ? 'open' : h.pnl >= 0 ? 'win' : 'loss'}">
-        <summary><span class="tag BUY">BUY</span> <b>${esc(h.coin)}</b> ${modusTag(h.modus)}
+        <summary><span class="tag BUY">BUY</span> <b>${esc(h.coin)}</b> ${modusTag(h.modus)}${h.ovelse ? ' <span class="rb-tag ovelse">ØVELSE</span>' : ''}
           <span class="rb-res ${open ? '' : h.pnl >= 0 ? 'up' : 'dn'}">${open ? (h.status === 'kjøper' ? 'Kjøper…' : 'Åpen') : `${h.pnl >= 0 ? '+' : ''}${num(h.pnl)} €`}</span>
           <div class="meta">${num(h.vol, h.vol >= 1 ? 3 : 6)} @ ${fmt(h.pris)} · SL ${fmt(h.stop)} · TP ${fmt(h.tp)} · ${num(h.belop)} € · ${esc(time(h.apnet))}${open ? '' : ` · ${esc(h.grunn)}`}</div>
         </summary>
@@ -107,17 +109,32 @@
   }
 
   // ---------- godkjenningsdialogen ----------
-  async function openOrder(pair, tf, t, coin) {
+  async function openOrder(pair, tf, t, coin, opt) {
+    const ovelse = !!(opt && opt.ovelse);
     const d = $('rb-dlg');
-    $('rb-dlg-body').innerHTML = '<p class="muted">Serveren regner ut signalet og ordren på nytt…</p>';
+    $('rb-dlg').querySelector('h2').textContent = ovelse ? '🧪 Øvelse: godkjenn ordre' : 'Godkjenn ordre';
+    $('rb-dlg-body').innerHTML = '<p class="muted">🤖 Roboten regner ut signalet og ordren på nytt…</p>';
     $('rb-pin').value = ''; $('rb-ok').checked = false; $('rb-go').disabled = true; $('rb-go').hidden = true; $('rb-form').hidden = true;
     d.showModal();
     try {
-      const f = await api('/forslag', { pair, tf, t });
+      const f = await api('/forslag', ovelse ? { pair, tf, ovelse } : { pair, tf, t });
       R.plan = f;
       if (f.feil && !f.plan) { $('rb-dlg-body').innerHTML = `<p class="dn">${esc(f.feil)}</p>`; return; }
       const p = f.plan, ekte = f.modus === 'ekte';
-      $('rb-dlg-body').innerHTML = `<p>${modusTag(f.modus)} <b>BUY ${esc(f.coin)}/EUR</b> (${f.tf === 60 ? '1t' : '4t'}) · sikkerhet ${f.conf} %</p>
+      const tf2 = f.tf === 60 ? '1t' : '4t', v = `${num(p.vol, p.vol >= 1 ? 3 : 6)} ${f.coin}`;
+      const forklar = `<div class="rb-explain"><div class="rb-bot">🤖</div><div>
+        <b>Dette skal jeg gjøre:</b>
+        <ol>
+          <li>Kjøpe <b>${esc(v)}</b> til markedspris, ca. <b>${fmt(p.pris)} €</b> (${num(p.belop)} € totalt).</li>
+          <li>Med en gang legge inn en <b>stop-loss på ${fmt(p.stop)} €</b>. Faller prisen dit, selger jeg alt – da taper du maks <b class="dn">${num(p.maksTap)} €</b> (${num(p.risikoPct)} % av saldoen).</li>
+          <li>Følge med på prisen <b>hvert minutt</b>, døgnet rundt.</li>
+          <li>Når prisen når <b>${fmt(p.tp)} €</b> (take-profit), selger jeg – da tjener du ca. <b class="up">+${num(p.gevinst)} €</b>.</li>
+          <li>Du kan når som helst lukke handelen selv i Journal, eller stoppe meg i Innstillinger.</li>
+        </ol>
+        ${ekte ? '' : `<p class="muted small">${f.ovelse ? '🧪 Dette er en <b>øvelse</b> med lekepenger: ingen ekte ordre sendes, og den teller ikke i saldoen.' : 'Tørrkjøring: ingen ekte penger brukes.'}</p>`}
+        <p class="small">Godkjenner du? Skriv PIN-koden din og huk av nedenfor.</p></div></div>`;
+      $('rb-dlg-body').innerHTML = `<p>${modusTag(f.modus)}${f.ovelse ? ' <span class="rb-tag ovelse">ØVELSE</span>' : ''} <b>BUY ${esc(f.coin)}/EUR</b> (${f.tf === 60 ? '1t' : '4t'}) · sikkerhet ${f.conf} %</p>
+        ${f.ok ? forklar : ''}
         <div class="confirm-body">
           ${[['Kjøp (markedspris)', `${num(p.vol, p.vol >= 1 ? 3 : 6)} ${f.coin}`], ['Pris nå', fmt(p.pris) + ' €'], ['Beløp', num(p.belop) + ' €'],
             ['Stop-loss (hos Kraken)', fmt(p.stop) + ' €'], ['Take-profit', fmt(p.tp) + ' €'], ['Maks tap', `${num(p.maksTap)} € (${num(p.risikoPct)} %)`],
@@ -125,8 +142,8 @@
         </div>
         ${p.begrenset ? '<p class="muted small">Beløpet er begrenset av maksgrensen, så du risikerer mindre enn 2 %.</p>' : ''}
         <ul class="reasons rb-checks">${f.sjekk.map(s => `<li class="${s.ok ? 'pos' : 'neg'}">${esc(s.t)}</li>`).join('')}</ul>
-        ${ekte ? '<p class="rb-warn">⚠️ Dette er en EKTE ordre med ekte penger.</p>' : '<p class="muted small">Tørrkjøring: ordren sjekkes, men sendes IKKE til markedet. Du ser resultatet i Journal.</p>'}`;
-      $('rb-go').textContent = ekte ? 'Send EKTE ordre' : 'Send (tørrkjøring)';
+        ${ekte ? '<p class="rb-warn">⚠️ Dette er en EKTE ordre med ekte penger.</p>' : ''}`;
+      $('rb-go').textContent = ekte ? 'Send EKTE ordre' : f.ovelse ? 'Godkjenn øvelse' : 'Send (tørrkjøring)';
       $('rb-go').classList.toggle('danger', ekte);
       $('rb-form').hidden = !f.ok; $('rb-go').hidden = !f.ok;
       if (!f.ok) $('rb-dlg-body').insertAdjacentHTML('beforeend', '<p class="dn">Ordren kan ikke sendes nå (se røde punkter).</p>');
@@ -136,7 +153,7 @@
     const f = R.plan; if (!f) return;
     $('rb-go').disabled = true; $('rb-go').textContent = 'Sender…';
     try {
-      const r = await api('/ordre', { pair: f.pair, tf: f.tf, t: f.t, pin: $('rb-pin').value });
+      const r = await api('/ordre', f.ovelse ? { pair: f.pair, tf: f.tf, ovelse: true, pin: $('rb-pin').value } : { pair: f.pair, tf: f.tf, t: f.t, pin: $('rb-pin').value });
       if (r.feil) { $('rb-dlg-body').insertAdjacentHTML('beforeend', `<p class="dn">${esc(r.feil)}</p>`); $('rb-go').disabled = false; $('rb-go').textContent = 'Prøv igjen'; return; }
       $('rb-dlg').close();
       R.ctx.toast(r.melding, 'up');
@@ -203,6 +220,7 @@
     $('rb-go').addEventListener('click', send);
     $('rb-cancel').addEventListener('click', () => $('rb-dlg').close());
     $('rb-refresh').addEventListener('click', () => refresh(true));
+    $('rb-ovelse').addEventListener('click', () => ctx.ovelse());
     renderCard();
     refresh();
     setInterval(() => { if (!document.hidden && R.status && R.status.handler && R.status.handler.some(h => h.status !== 'lukket')) refresh(); }, 60000);

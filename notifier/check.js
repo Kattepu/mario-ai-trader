@@ -143,9 +143,9 @@ async function send(payload) {
   if (TEST_BUY && btc4 && btc4.a.ind && btc4.a.ind.atr) {
     const entry = btc4.price, stop = entry - 1.5 * btc4.a.ind.atr, tp = entry + 3 * (entry - stop);
     const ok = await send({
-      title: `🧪 TEST · BUY BTC/EUR (4t) · 72 %`,
-      body: `Inngang ${fmt(entry)} · Stop-loss ${fmt(stop)} · Take-profit ${fmt(tp)} · R/R 1:3,0. DETTE ER BARE EN TEST – ikke et ekte signal.`,
-      url: `${APP_URL}?coin=XBTEUR&tf=240`,
+      title: `🧪 ØVELSE · BUY BTC/EUR (4t) · 72 %`,
+      body: `🤖 Roboten vil kjøpe for deg: inngang ${fmt(entry)} · stop-loss ${fmt(stop)} · take-profit ${fmt(tp)}. Trykk for å se planen og godkjenne med PIN. Øvelse med lekepenger.`,
+      url: `${APP_URL}?coin=XBTEUR&tf=240&ovelse=1`,
       tag: 'test-buy',
     });
     if (!ok) errors = total;

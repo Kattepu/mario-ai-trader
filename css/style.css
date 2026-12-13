@@ -487,3 +487,10 @@ body[data-sig="SELL"] .signal-card { box-shadow: 0 0 0 1px rgba(242, 84, 91, .45
 .rb-log { list-style: none; padding: 8px 10px; margin: 8px 0 0; background: var(--panel2); border-radius: 10px; font-size: 12.5px; display: grid; gap: 4px; }
 .rb-log span { color: var(--muted); margin-right: 4px; }
 .rb-h .btn { margin-top: 8px; }
+
+.rb-tag.ovelse{background:rgba(247,147,26,.16);color:#f7b955}
+.rb-explain{display:flex;gap:10px;margin:12px 0 4px;padding:12px;border-radius:14px;background:linear-gradient(135deg,rgba(124,92,255,.14),rgba(41,98,255,.08));border:1px solid rgba(124,92,255,.3)}
+.rb-explain .rb-bot{flex:0 0 34px;font-size:28px;line-height:1}
+.rb-explain>div:last-child{flex:1;min-width:0}
+.rb-explain ol{margin:6px 0;padding-left:18px}
+.rb-explain li{margin:4px 0;line-height:1.4}
