@@ -56,7 +56,8 @@
   }
 
   const pf = p => Math.round(p).toLocaleString('nb-NO');
-  const tf = t => { const d = new Date(t * 1000); return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'); };
+  const p2 = n => n.toString().padStart(2, '0');
+  const tf = (t, long) => { const d = new Date(t * 1000); const hm = p2(d.getHours()) + ':' + p2(d.getMinutes()); return long ? p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + ' ' + hm : hm; };
 
   Chart.prototype.setData = function (d) { this.data = d; this.draw(); };
   Chart.prototype.zoom = function (n) { this.count = n; this.offset = 0; this.draw(); };
@@ -68,6 +69,7 @@
       ma: css('--ma'), sup: css('--up'), res: css('--down'), acc: css('--accent'), ink: css('--ink'),
     };
     const { candles, ma, rsi, levels, plan } = this.data;
+    const longT = (this.data.tf || 900) >= 3600; // vis dato på 1t og 4t
     const N = candles.length;
     const end = N - this.offset, start = Math.max(0, end - this.count);
     const items = candles.slice(start, end);
@@ -99,12 +101,13 @@
     }
     // tidsakse
     g.textAlign = 'center';
-    const every = Math.max(1, Math.ceil(70 / step));
+    const every = Math.max(1, Math.ceil((longT ? 90 : 70) / step));
     items.forEach((k, i) => {
       if ((start + i) % every) return;
       const x = left + i * step + step / 2;
-      if (x < left + 20 || x > left + plotW - 20) return;
-      g.fillStyle = C.text; g.fillText(tf(k.t), x, h - timeH / 2);
+      const edge = longT ? 38 : 20;
+      if (x < left + edge || x > left + plotW - edge) return;
+      g.fillStyle = C.text; g.fillText(tf(k.t, longT), x, h - timeH / 2);
       g.strokeStyle = C.grid; g.beginPath(); g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, h - timeH); g.stroke();
     });
     g.textAlign = 'left';

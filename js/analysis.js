@@ -201,8 +201,8 @@
 
   function addWatch(res, lv, price) {
     const r1 = lv.resistances[0], s1 = lv.supports[0];
-    if (r1) res.watch.push(`Bullish hvis en 15m-candle lukker over ${fmt(r1.price)} med sterkt volum.`);
-    if (s1) res.watch.push(`Bearish hvis en 15m-candle lukker under ${fmt(s1.price)} med sterkt volum.`);
+    if (r1) res.watch.push(`Bullish hvis en candle lukker over ${fmt(r1.price)} med sterkt volum.`);
+    if (s1) res.watch.push(`Bearish hvis en candle lukker under ${fmt(s1.price)} med sterkt volum.`);
     if (!r1 && !s1) res.watch.push(`Ingen tydelige nivåer nær ${fmt(price)}.`);
   }
 

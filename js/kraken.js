@@ -10,7 +10,9 @@
   'use strict';
   const REST = 'https://api.kraken.com/0/public';
   const WS = 'wss://ws.kraken.com/v2';
-  const PAIR_REST = 'XBTEUR', PAIR_WS = 'BTC/EUR', INTERVAL = 15;
+  const PAIR_REST = 'XBTEUR', PAIR_WS = 'BTC/EUR';
+  let INTERVAL = 15; // minutter per candle: 15, 60 eller 240
+  const setTimeframe = m => { INTERVAL = m; };
 
   async function fetchJson(url, ms = 10000) {
     const ctl = new AbortController();
@@ -24,7 +26,7 @@
     } finally { clearTimeout(timer); }
   }
 
-  // Historiske 15m-candles via REST (opptil 720 stk ≈ 7,5 døgn).
+  // Historiske candles via REST (opptil 720 stk, f.eks. 7,5 døgn på 15m).
   async function candlesRest() {
     const res = await fetchJson(`${REST}/OHLC?pair=${PAIR_REST}&interval=${INTERVAL}`);
     const key = Object.keys(res).find(k => k !== 'last');
@@ -100,5 +102,5 @@
     return () => { stopped = true; ws && ws.close(); };
   }
 
-  root.Kraken = { loadCandles, tickerRest, live, INTERVAL };
+  root.Kraken = { loadCandles, tickerRest, live, setTimeframe };
 })(window);

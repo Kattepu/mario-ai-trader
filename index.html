@@ -25,7 +25,7 @@
     <div class="logo" aria-hidden="true">M</div>
     <div>
       <h1>Mario AI Trader</h1>
-      <p class="pair">BTC/EUR · 15m · Kraken spot</p>
+      <p class="pair" id="pair">BTC/EUR · 15m · Kraken spot</p>
     </div>
   </div>
   <div class="quote">
@@ -40,6 +40,11 @@
 
   <section id="chart" class="card chart-card">
     <div class="bar">
+      <div class="seg tf" role="group" aria-label="Tidsramme">
+        <button data-tf="15">15m</button>
+        <button data-tf="60">1t</button>
+        <button data-tf="240">4t</button>
+      </div>
       <div id="ohlc" class="ohlc">Dra for å bla · trykk for detaljer</div>
       <div class="seg" role="group" aria-label="Antall candles">
         <button data-zoom="48">12t</button>
@@ -117,7 +122,7 @@
 
   <section id="logg" class="card log-card">
     <div class="card-head"><h2>Signallogg</h2><button id="clear-log" class="btn tiny">Tøm</button></div>
-    <p class="muted small">Analysen kjører på hver lukket 15m-candle. Utfall sjekkes mot senere candles.</p>
+    <p class="muted small">Analysen kjører på hver lukket <span class="tf-name">15m</span>-candle. Utfall sjekkes mot senere candles.</p>
     <label class="check small"><input type="checkbox" id="log-wait"> Vis også WAIT</label>
     <div class="scroll"><table class="stack log">
       <thead><tr><th>Tid</th><th>Signal</th><th>Pris</th><th>Sikkerhet</th><th>Utfall</th></tr></thead>
@@ -127,7 +132,7 @@
 
   <section class="card bt-card">
     <h2>Test strategien på historikk</h2>
-    <p class="muted small">Kjører analysen candle for candle på de siste ~7 dagene, uten å se inn i fremtiden, og sjekker om stop-loss eller take-profit ble nådd først.</p>
+    <p class="muted small">Kjører analysen candle for candle på de siste <span id="bt-span">~7 dagene</span>, uten å se inn i fremtiden, og sjekker om stop-loss eller take-profit ble nådd først.</p>
     <button id="bt-btn" class="btn ghost">Kjør backtest</button>
     <div id="bt-out"></div>
   </section>

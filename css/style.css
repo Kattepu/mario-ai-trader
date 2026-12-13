@@ -75,10 +75,11 @@ h3 { font-size: 13px; color: var(--muted); font-weight: 500; margin: 14px 0 6px;
 /* ---------- chart ---------- */
 .chart-card { padding: 10px 8px 8px; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px 6px; }
-.ohlc { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ohlc { flex-basis: 100%; order: 3; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ohlc b { color: var(--ink); font-weight: 500; }
 .seg { display: inline-flex; background: var(--panel2); border-radius: 9px; padding: 2px; }
 .seg button { background: none; border: 0; color: var(--muted); font: 500 13px Inter, system-ui, sans-serif; padding: 6px 10px; border-radius: 7px; min-height: 34px; cursor: pointer; }
+.seg.tf button.on { background: var(--accent); color: #fff; }
 .seg button.on { background: var(--line); color: var(--ink); }
 .legend { display: flex; gap: 12px; padding: 2px 4px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
 .lg::before { content: ""; display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }

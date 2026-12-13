@@ -8,30 +8,31 @@
   let seed = 42;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-  function generate(count = 500, start = 90000) {
-    const now = Math.floor(Date.now() / 1000 / 900) * 900;
+  function generate(count = 500, start = 90000, tf = 900) {
+    const now = Math.floor(Date.now() / 1000 / tf) * tf;
+    const vol = Math.sqrt(tf / 900); // lengre candles = større bevegelser
     const out = [];
     let p = start, drift = 0;
     for (let i = 0; i < count; i++) {
       if (i % 60 === 0) drift = (rnd() - 0.48) * 0.0012;
       const o = p;
-      const move = drift * p + (rnd() - 0.5) * p * 0.004;
+      const move = (drift * p + (rnd() - 0.5) * p * 0.004) * vol;
       const c = Math.max(1000, o + move);
-      const h = Math.max(o, c) + rnd() * p * 0.0015;
-      const l = Math.min(o, c) - rnd() * p * 0.0015;
+      const h = Math.max(o, c) + rnd() * p * 0.0015 * vol;
+      const l = Math.min(o, c) - rnd() * p * 0.0015 * vol;
       const spike = rnd() > 0.93 ? 2 + rnd() * 2 : 1;
-      out.push({ t: now - (count - 1 - i) * 900, o, h, l, c, v: (3 + rnd() * 8) * spike });
+      out.push({ t: now - (count - 1 - i) * tf, o, h, l, c, v: (3 + rnd() * 8) * spike });
       p = c;
     }
     return out;
   }
 
   // Simulerer live-pris: små bevegelser på siste candle hvert 2. sekund.
-  function live({ candles, onTicker, onCandle, onStatus }) {
+  function live({ candles, onTicker, onCandle, onStatus, tf = 900 }) {
     onStatus && onStatus('demo');
     const id = setInterval(() => {
       const last = { ...candles[candles.length - 1] };
-      const now = Math.floor(Date.now() / 1000 / 900) * 900;
+      const now = Math.floor(Date.now() / 1000 / tf) * tf;
       if (now > last.t) {
         const c = { t: now, o: last.c, h: last.c, l: last.c, c: last.c, v: 0 };
         onCandle(c);

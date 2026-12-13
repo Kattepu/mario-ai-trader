@@ -5,7 +5,6 @@
  */
 {
   'use strict';
-  const TF = 900; // 15 minutter i sekunder
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eur = (n, d = 0) => n == null || !isFinite(n) ? '–' : n.toLocaleString('nb-NO', { style: 'currency', currency: 'EUR', minimumFractionDigits: d, maximumFractionDigits: d });
@@ -19,9 +18,16 @@
     set(k, v) { try { localStorage.setItem('mat.' + k, JSON.stringify(v)); } catch { /* privat modus o.l. */ } },
   };
 
+  // Tidsramme (minutter). Lagres, og appen lastes på nytt ved bytte.
+  const TFM = [15, 60, 240].includes(store.get('tf', 15)) ? store.get('tf', 15) : 15;
+  const TF = TFM * 60; // sekunder per candle
+  const TF_NAME = { 15: '15m', 60: '1t', 240: '4t' }[TFM];
+  const LOGKEY = TFM === 15 ? 'log' : 'log-' + TFM; // egen logg per tidsramme
+  Kraken.setTimeframe(TFM);
+
   const S = {
     candles: [], analysis: null, price: null, changePct: null, demo: false, wsLive: false,
-    log: store.get('log', []), trades: store.get('trades', []), settings: store.get('settings', {}),
+    log: store.get(LOGKEY, []), trades: store.get('trades', []), settings: store.get('settings', {}),
     lastAnalysed: 0,
   };
 
@@ -80,9 +86,9 @@
 
   function startDemo() {
     S.demo = true;
-    S.candles = Demo.generate(600);
+    S.candles = Demo.generate(600, 90000, TF);
     S.price = S.candles[S.candles.length - 1].c;
-    Demo.live({ candles: S.candles, onTicker, onCandle: mergeCandle, onStatus: setStatus });
+    Demo.live({ candles: S.candles, onTicker, onCandle: mergeCandle, onStatus: setStatus, tf: TF });
   }
 
   async function refresh() {
@@ -110,15 +116,15 @@
   function addLog(a, k) {
     if (S.log.some(x => x.t === a.time)) return;
     const L = a.levels;
-    S.log.push({ t: a.time, signal: a.signal, conf: a.confidence, price: k.c, dir: L ? L.dir : 0,
+    S.log.push({ tf: TFM, t: a.time, signal: a.signal, conf: a.confidence, price: k.c, dir: L ? L.dir : 0,
       entry: L && a.signal !== 'WAIT' ? L.entry : null, stop: L && a.signal !== 'WAIT' ? L.stop : null, tp: L && a.signal !== 'WAIT' ? L.tp : null,
       demo: S.demo });
     S.log.sort((a, b) => a.t - b.t);
     if (S.log.length > 700) S.log = S.log.slice(-700);
-    store.set('log', S.log);
+    store.set(LOGKEY, S.log);
   }
 
-  // Fyll loggen med signaler for de siste 24 timene første gang appen åpnes.
+  // Fyll loggen med signaler for de siste 96 candlene første gang appen åpnes.
   function backfillLog() {
     S.log = S.log.filter(x => !!x.demo === S.demo);
     const cl = closed();
@@ -152,7 +158,7 @@
     const closes = S.candles.map(k => k.c);
     const a = S.analysis;
     chart.setData({
-      candles: S.candles,
+      candles: S.candles, tf: TF,
       ma: Indicators.sma(closes, 50),
       rsi: Indicators.rsi(closes, 14),
       levels: a ? { supports: a.ind.supports.slice(0, 2), resistances: a.ind.resistances.slice(0, 2) } : {},
@@ -200,7 +206,7 @@
       ['RSI (14)', num(I.rsi, 1), zone],
       ['MA50', eur(I.ma50), `Pris ${pct(dist)} · helning ${pct(I.maSlope)}`],
       ['Volum', num(I.volRatio, 2) + 'x snitt', `${num(I.volLast, 2)} BTC siste candle`],
-      ['ATR (14)', eur(I.atr), 'typisk bevegelse per 15m'],
+      ['ATR (14)', eur(I.atr), 'typisk bevegelse per ' + TF_NAME + '-candle'],
       ['Nærmeste støtte', s1 ? eur(s1.price) : '–', s1 ? `${s1.touches} berøringer · ${pct((s1.price - I.price) / I.price * 100)}` : ''],
       ['Nærmeste motstand', r1 ? eur(r1.price) : '–', r1 ? `${r1.touches} berøringer · ${pct((r1.price - I.price) / I.price * 100)}` : ''],
       ['Prisstruktur', structName, 'siste swing-topper og -bunner'],
@@ -343,7 +349,7 @@
 
   // ---------- logg / backtest / zoom ----------
   $('log-wait').addEventListener('change', renderLog);
-  $('clear-log').addEventListener('click', () => { S.log = []; store.set('log', S.log); renderLog(); });
+  $('clear-log').addEventListener('click', () => { S.log = []; store.set(LOGKEY, S.log); renderLog(); });
 
   $('bt-btn').addEventListener('click', () => {
     $('bt-out').innerHTML = '<p class="muted small">Regner…</p>';
@@ -369,6 +375,21 @@
     document.querySelectorAll('[data-zoom]').forEach(x => x.classList.toggle('on', x === b));
     chart.zoom(+b.dataset.zoom);
   }));
+
+  // ---------- tidsramme ----------
+  const span = s => s >= 2 * 86400 ? Math.round(s / 86400) + 'd' : Math.round(s / 3600) + 't';
+  $('pair').textContent = `BTC/EUR · ${TF_NAME} · Kraken spot`;
+  document.querySelectorAll('.tf-name').forEach(e => { e.textContent = TF_NAME; });
+  $('bt-span').textContent = `~${Math.round(720 * TF / 86400)} dagene`;
+  document.querySelectorAll('[data-zoom]').forEach(b => { b.textContent = span(+b.dataset.zoom * TF); });
+  document.querySelectorAll('[data-tf]').forEach(b => {
+    b.classList.toggle('on', +b.dataset.tf === TFM);
+    b.addEventListener('click', () => {
+      if (+b.dataset.tf === TFM) return;
+      store.set('tf', +b.dataset.tf);
+      location.reload();
+    });
+  });
 
   renderRisk();
   renderTrades();

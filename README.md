@@ -1,6 +1,6 @@
 # Mario AI Trader – v1
 
-Et trading-dashboard for **BTC/EUR på 15-minutters candles**. Det henter offentlig markedsdata fra Kraken og analyserer markedet med flere indikatorer samtidig. Svaret er **BUY**, **SELL** eller **WAIT**.
+Et trading-dashboard for **BTC/EUR** med valgfri tidsramme: **15m, 1t eller 4t**. Du velger med knappene øverst i chartet. Det henter offentlig markedsdata fra Kraken og analyserer markedet med flere indikatorer samtidig. Svaret er **BUY**, **SELL** eller **WAIT**.
 
 > **Sikkerhet i v1:** Ingen API-nøkler, ingen innlogging, ingen ekte ordre, ingen uttak, ingen belåning.
 > Alle handler er *simulerte* (papirhandel) og må godkjennes manuelt av deg med en avkrysning.
@@ -81,6 +81,7 @@ node tests/run-tests.js          # kjører de automatiske testene
 | Steg | Innhold | Status |
 |---|---|---|
 | 1 | Offentlig data, chart, indikatorer, analyse, risikokalkulator, papirhandel, logg, backtest | ✅ v1 |
+| 1b | Valg av tidsramme (15m / 1t / 4t), egen signallogg per tidsramme | ✅ |
 | 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
 | 3 | Varsler på iPhone når det kommer BUY/SELL (krever en liten server, f.eks. Cloudflare Worker) | |
 | 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |
