@@ -13,7 +13,7 @@ Et trading-dashboard for **BTC/EUR** med valgfri tidsramme: **15m, 1t eller 4t**
 
 **Mario AI** (`js/assistant.js`) er en chat-assistent som kjører helt på telefonen, uten API-nøkler. Den svarer med live-data fra appen (analysen nå, indikatorer, posisjonsstørrelse, skanneren, en bestemt mynt, dine handler) og forklarer trading-begreper fra en kunnskapsbase. Nye temaer legges til i `KB`-listen.
 
-**Claude-chat** (valgfritt): Er den satt opp, svarer ekte Claude (`claude-opus-5-5`) i AI-fanen. Appen sender spørsmålet og et sammendrag av markedsdataene til en liten server i `worker/` på Cloudflare. Bare serveren kjenner Claude-nøkkelen. Uten server eller nett svarer den innebygde assistenten.
+**Claude-chat** (valgfritt, ikke i bruk nå – kortet i Innstillinger vises først når serveren er satt opp): Er den satt opp, svarer ekte Claude (`claude-opus-5-5`) i AI-fanen. Appen sender spørsmålet og et sammendrag av markedsdataene til en liten server i `worker/` på Cloudflare. Bare serveren kjenner Claude-nøkkelen. Uten server eller nett svarer den innebygde assistenten.
 
 Oppsett (én gang):
 1. **Claude-nøkkel:** platform.claude.com → API Keys → Create key. Legg inn litt kreditt, og sett gjerne en månedsgrense under Limits.

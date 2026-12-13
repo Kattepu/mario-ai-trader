@@ -72,7 +72,7 @@
 
   <section id="chat" class="card chat-card" data-view="ai">
     <div class="card-head">
-      <div class="chat-title"><div class="logo sm" aria-hidden="true">AI</div><div><h2>Mario AI <span id="chat-mode" class="mode">Innebygd</span></h2><p class="muted small">Spør om trading, appen eller markedet nå</p></div></div>
+      <div class="chat-title"><div class="logo sm" aria-hidden="true">AI</div><div><h2>Mario AI <span id="chat-mode" class="mode" hidden>Claude</span></h2><p class="muted small">Spør om trading, appen eller markedet nå</p></div></div>
       <button id="chat-clear" class="btn tiny">Ny samtale</button>
     </div>
     <div id="chat-log" class="chat-log" aria-live="polite"></div>
@@ -189,7 +189,7 @@
     <p class="note">Varsler sendes ved BUY/SELL på 1t og 4t for 10 mynter, og fra AI-radaren på 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
   </section>
 
-  <section id="claude" class="card claude-card" data-view="innstillinger">
+  <section id="claude" class="card claude-card" data-view="innstillinger" data-off="1" hidden>
     <h2>Claude-chat</h2>
     <p id="cl-status" class="small">Sjekker…</p>
     <div id="cl-setup" hidden>
@@ -251,7 +251,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.14 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.15 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 

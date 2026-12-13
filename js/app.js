@@ -648,7 +648,7 @@
   let view = 'hjem', booted = false;
   function showView(v, top = true) {
     view = VIEWS.includes(v) ? v : 'hjem';
-    document.querySelectorAll('main [data-view]').forEach(el => { el.hidden = el.dataset.view !== view; });
+    document.querySelectorAll('main [data-view]').forEach(el => { el.hidden = el.dataset.view !== view || el.dataset.off === '1'; });
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === view));
     if (top) window.scrollTo(0, 0);
     if (view === 'skanner') $('scan-dot').hidden = true;
@@ -810,8 +810,9 @@
     $('chat-log').innerHTML = CHAT.msgs.map(m => `<div class="msg ${m.who}"><div class="bubble">${m.note ? `<span class="src">${esc(m.note)}</span>` : ''}${md(m.text)}${(m.go || []).map(g => `<button class="btn tiny go" data-chat-go="${esc(g[1])}">${esc(g[0])} →</button>`).join('')}</div></div>`).join('')
       + (CHAT.busy ? '<div class="msg ai typing"><div class="bubble"><i></i><i></i><i></i></div></div>' : '');
     $('chat-sugg').innerHTML = Assistant.SUGGEST.map(q => `<button type="button" class="chip-btn">${esc(q)}</button>`).join('');
-    $('chat-mode').textContent = claudeOn() ? 'Claude' : 'Innebygd';
-    $('chat-mode').classList.toggle('on', claudeOn());
+    $('chat-mode').textContent = 'Claude';
+    $('chat-mode').hidden = !claudeOn();
+    $('chat-mode').classList.add('on');
     const log = $('chat-log'); log.scrollTop = log.scrollHeight;
   }
   function localAnswer(q) {
@@ -888,6 +889,8 @@
     store.set('chatKode', CL.code); store.set('chatKodeCopied', false);
   }
   function renderClaude() {
+    $('claude').dataset.off = CL.url ? '0' : '1'; // kortet vises bare hvis Claude-serveren er satt opp
+    $('claude').hidden = !CL.url || view !== 'innstillinger';
     if (!CL.code) newCode();
     const copied = store.get('chatKodeCopied', false);
     $('cl-code').value = CL.code;
