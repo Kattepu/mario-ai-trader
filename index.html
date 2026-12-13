@@ -70,24 +70,18 @@
     <canvas id="rsi-canvas" class="cv-rsi"></canvas>
   </section>
 
-  <section id="home-signal" class="card mini-card" data-view="hjem">
-    <div class="card-head"><h2>AI-signal <span class="muted small">BTC · <span class="tf-name">15m</span></span></h2><span id="mini-at" class="muted small"></span></div>
-    <div class="mini-row">
-      <div id="mini-signal" class="signal wait">WAIT</div>
-      <div class="mini-txt">
-        <b id="mini-conf">Sikkerhet –</b>
-        <p id="mini-why" class="muted small"></p>
-      </div>
+  <section id="chat" class="card chat-card" data-view="ai">
+    <div class="card-head">
+      <div class="chat-title"><div class="logo sm" aria-hidden="true">AI</div><div><h2>Mario AI</h2><p class="muted small">Spør om trading, appen eller markedet nå</p></div></div>
+      <button id="chat-clear" class="btn tiny">Ny samtale</button>
     </div>
-    <div id="mini-plan" class="plan" hidden></div>
-    <button class="btn ghost" data-go="ai">Se hele analysen</button>
-  </section>
-
-  <section id="radar" class="card radar-card" data-view="hjem">
-    <div class="card-head"><h2>AI-radar</h2><span id="radar-at" class="muted small"></span></div>
-    <p class="muted small">AI-en følger med på 10 mynter og viser det som er verdt å se på: RSI-nivåer, brudd, kraftig volum, trendskifter og oppsett som nærmer seg. <b>Dette er ikke kjøpssignaler.</b></p>
-    <div id="radar-list" class="radar-list"></div>
-    <button class="btn ghost" data-go="skanner">Åpne skanneren</button>
+    <div id="chat-log" class="chat-log" aria-live="polite"></div>
+    <div id="chat-sugg" class="chat-sugg"></div>
+    <form id="chat-form" class="chat-form" autocomplete="off">
+      <input id="chat-in" type="text" placeholder="Skriv et spørsmål…" enterkeyhint="send" aria-label="Spørsmål til Mario AI">
+      <button class="btn primary" aria-label="Send">Send</button>
+    </form>
+    <p class="note">Mario AI kjører på telefonen din og bruker appens egne data. Den gir ikke finansiell rådgivning og kan aldri handle for deg.</p>
   </section>
 
   <section id="skanner" class="card scan-card" data-view="skanner">
@@ -104,7 +98,7 @@
     <p class="note">Spot uten belåning: SELL betyr å selge en mynt du allerede eier.</p>
   </section>
 
-  <section id="analyse" class="card signal-card" data-view="ai">
+  <section id="analyse" class="card signal-card" data-view="hjem">
     <div class="card-head">
       <h2>AI-analyse</h2>
       <span id="analysed-at" class="muted small"></span>
@@ -137,9 +131,16 @@
     <p class="note">Spot uten belåning: SELL betyr å selge BTC du allerede eier, ikke shorting.</p>
   </section>
 
-  <section class="card stats-card" data-view="ai">
+  <section class="card stats-card" data-view="hjem">
     <h2>Indikatorer</h2>
     <div id="stats" class="stats"></div>
+  </section>
+
+  <section id="radar" class="card radar-card" data-view="hjem">
+    <div class="card-head"><h2>AI-radar</h2><span id="radar-at" class="muted small"></span></div>
+    <p class="muted small">AI-en følger med på 10 mynter og viser det som er verdt å se på: RSI-nivåer, brudd, kraftig volum, trendskifter og oppsett som nærmer seg. <b>Dette er ikke kjøpssignaler.</b></p>
+    <div id="radar-list" class="radar-list"></div>
+    <button class="btn ghost" data-go="skanner">Åpne skanneren</button>
   </section>
 
   <section id="risiko" class="card risk-card" data-view="journal">
@@ -221,7 +222,7 @@
     </table></div>
   </section>
 
-  <section class="card bt-card" data-view="ai">
+  <section class="card bt-card" data-view="journal">
     <h2>Test strategien på historikk</h2>
     <p class="muted small">Kjører analysen candle for candle på de siste <span id="bt-span">~7 dagene</span>, uten å se inn i fremtiden, og sjekker om stop-loss eller take-profit ble nådd først.</p>
     <div class="btn-row">
@@ -234,7 +235,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.12 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.13 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 
@@ -264,6 +265,7 @@
 <script src="js/kraken.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/chart.js"></script>
+<script src="js/assistant.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -9,7 +9,9 @@ Et trading-dashboard for **BTC/EUR** med valgfri tidsramme: **15m, 1t eller 4t**
 
 ## Hva appen gjør
 
-**Fanene nederst:** Hjem (chart, AI-signal og AI-radar) · AI (full analyse, indikatorer, backtest) · Skanner (10 mynter) · Journal (risikokalkulator, simulerte handler, signallogg) · Innstillinger (varsler, AI-overvåking).
+**Fanene nederst:** Hjem (chart, AI-analyse, indikatorer og AI-radar) · AI (chat med Mario AI) · Skanner (10 mynter) · Journal (risikokalkulator, simulerte handler, signallogg, backtest) · Innstillinger (varsler, AI-overvåking).
+
+**Mario AI** (`js/assistant.js`) er en chat-assistent som kjører helt på telefonen, uten API-nøkler. Den svarer med live-data fra appen (analysen nå, indikatorer, posisjonsstørrelse, skanneren, en bestemt mynt, dine handler) og forklarer trading-begreper fra en kunnskapsbase. Nye temaer legges til i `KB`-listen.
 
 **AI-radar** (`events()` i `js/analysis.js`) ser etter: RSI under 30 / over 70, brudd gjennom motstand/støtte med volum, volum over 2,5× snittet, trendskifte og oppsett som nærmer seg et signal. Det er *ikke* kjøpssignaler. Varslene (`notifier/check.js`) sender BUY/SELL for alle 10 myntene på 1t og 4t, og radaren på 4t samlet i ett varsel per candle (samme hendelse tidligst igjen etter 6 candles). Myntene står i `js/coins.js`.
 
@@ -136,6 +138,7 @@ Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivi
 | 1d | Push-varsler til iPhonen ved BUY/SELL på 1t og 4t (GitHub Actions) | ✅ |
 | 1e | Strategiforskning på 10 mynter: trendfiltre, «Test på 10 mynter» i appen | ✅ |
 | 1f | Take-profit = 3 R (testet mot trailing stop) | ✅ |
+| 1h | Mario AI chat-assistent i AI-fanen; AI-analysen tilbake på Hjem | ✅ |
 | 1g | 5 faner (Hjem, AI, Skanner, Journal, Innstillinger), markedsskanner for 10 mynter og AI-radar med varsler | ✅ |
 | 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
 | 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |

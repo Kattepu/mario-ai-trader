@@ -7,11 +7,11 @@
  * VIKTIG: Når du endrer en fil i appen, må du øke VERSION under (f.eks. v1.3 → v1.4).
  * Da får telefonen beskjed om at en ny versjon er klar.
  */
-const VERSION = 'v1.12';
+const VERSION = 'v1.13';
 const CACHE = 'mario-trader-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',
-  'js/coins.js', 'js/indicators.js', 'js/analysis.js', 'js/kraken.js', 'js/demo.js', 'js/chart.js', 'js/app.js',
+  'js/coins.js', 'js/indicators.js', 'js/analysis.js', 'js/kraken.js', 'js/demo.js', 'js/chart.js', 'js/assistant.js', 'js/app.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];

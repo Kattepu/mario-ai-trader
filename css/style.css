@@ -236,7 +236,27 @@ code { font-size: 12px; background: var(--panel2); padding: 1px 5px; border-radi
 .tabs button.on svg { stroke: var(--accent); }
 .tabs .dot { position: absolute; top: 6px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
-/* ---------- hjem: AI-signal og radar ---------- */
+/* ---------- Mario AI (chat) ---------- */
+.chat-title { display: flex; gap: 10px; align-items: center; }
+.chat-title p { margin: 0; }
+#chat-clear { white-space: nowrap; flex: none; }
+.logo.sm { width: 34px; height: 34px; font-size: 13px; border-radius: 10px; }
+.chat-log { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 400px); min-height: 260px; overflow-y: auto; padding: 6px 2px; overscroll-behavior: contain; }
+.msg { display: flex; }
+.msg.me { justify-content: flex-end; }
+.bubble { max-width: 88%; padding: 10px 13px; border-radius: 16px; font-size: 15px; line-height: 1.45; background: var(--panel2); overflow-wrap: anywhere; }
+.msg.me .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 5px; }
+.msg.ai .bubble { border-bottom-left-radius: 5px; }
+.bubble .go { display: block; margin-top: 8px; }
+.chat-sugg { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
+.chat-sugg::-webkit-scrollbar { display: none; }
+.chip-btn { flex: none; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 99px; padding: 7px 12px; font: 500 13px Inter, system-ui, sans-serif; cursor: pointer; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; min-width: 0; font-size: 16px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); }
+.chat-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.chat-form .btn { width: auto; padding: 0 16px; }
+
+/* ---------- hjem: radar ---------- */
 .mini-row { display: flex; gap: 14px; align-items: center; }
 .mini-row .signal { width: 92px; height: 64px; font-size: 22px; }
 .mini-txt { flex: 1; min-width: 0; }

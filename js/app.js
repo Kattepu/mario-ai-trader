@@ -232,7 +232,6 @@
     $('reasons').innerHTML = a.reasons.map(r => `<li class="${r.k}">${esc(r.t)}</li>`).join('');
     $('watch-wrap').hidden = !a.watch.length;
     $('watch').innerHTML = a.watch.map(w => `<li class="neu">${esc(w)}</li>`).join('');
-    renderMini(a);
 
     const I = a.ind;
     if (!I.rsi) { $('stats').innerHTML = ''; return; }
@@ -659,20 +658,6 @@
   document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showView(b.dataset.tab)));
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => showView(b.dataset.go)));
 
-  // ---------- AI-signal på Hjem ----------
-  function renderMini(a) {
-    const sig = $('mini-signal');
-    sig.textContent = a.signal; sig.className = 'signal ' + a.signal.toLowerCase();
-    $('mini-conf').textContent = `Sikkerhet ${a.confidence} %` + (a.candidate ? ` · nesten ${a.candidate}` : '');
-    const first = a.reasons.find(r => r.k !== 'neu') || a.reasons[0];
-    $('mini-why').textContent = a.signal === 'WAIT' ? (a.watch[0] || (first && first.t) || '') : (first ? first.t : '');
-    $('mini-at').textContent = 'Lukket ' + time(a.time);
-    const L = a.levels, show = a.signal !== 'WAIT' && L;
-    $('mini-plan').hidden = !show;
-    if (show) $('mini-plan').innerHTML = `<div><span>Inngang</span><b>${eur(L.entry)}</b></div><div><span>Stop-loss</span><b class="dn">${eur(L.stop)}</b></div>`
-      + `<div><span>Take-profit</span><b class="up">${eur(L.tp)}</b></div><div><span>Risiko/belønning</span><b>1 : ${num(L.rr, 2)}</b></div>`;
-  }
-
   // ---------- markedsskanner + AI-radar ----------
   // Henter offentlige candles for hver mynt (én om gangen, snilt mot Kraken),
   // kjører samme analyse som for BTC, og ser etter radar-hendelser på de
@@ -811,6 +796,37 @@
   setInterval(() => { if (!document.hidden && (view === 'hjem' || view === 'skanner')) { maybeScan(); if (!SC.busy) { renderScan(); renderRadar(); } } }, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (view === 'hjem' || view === 'skanner')) maybeScan(); });
   $('coin-list').textContent = window.COINS.map(c => c.name).join(', ');
+
+  // ---------- Mario AI (chat) ----------
+  const CHAT = { msgs: store.get('chat', []) };
+  const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+  function renderChat() {
+    if (!CHAT.msgs.length) CHAT.msgs.push({ who: 'ai', text: 'Hei Mario! 👋 Jeg er **Mario AI**. Spør meg om hva analysen sier nå, hvor mye du kan kjøpe, en mynt i skanneren, eller et trading-begrep du lurer på.' });
+    $('chat-log').innerHTML = CHAT.msgs.map(m => `<div class="msg ${m.who}"><div class="bubble">${md(m.text)}${(m.go || []).map(g => `<button class="btn tiny go" data-chat-go="${esc(g[1])}">${esc(g[0])} →</button>`).join('')}</div></div>`).join('');
+    $('chat-sugg').innerHTML = Assistant.SUGGEST.map(q => `<button type="button" class="chip-btn">${esc(q)}</button>`).join('');
+    const log = $('chat-log'); log.scrollTop = log.scrollHeight;
+  }
+  function ask(q) {
+    q = q.trim(); if (!q) return;
+    CHAT.msgs.push({ who: 'me', text: q });
+    let r;
+    try {
+      r = Assistant.answer(q, {
+        a: S.analysis, price: S.price, change: S.changePct, tf: TF_NAME, htf: HTF_NAME,
+        bal: parseFloat($('r-bal').value), pct: parseFloat($('r-pct').value), fee: feeRate(),
+        scan: SC.data, stf: TFN[STF], trades: S.trades.filter(t => !!t.demo === S.demo), log: S.log, fmt: Analysis.fmt,
+      });
+    } catch (e) { r = { text: 'Oi, noe gikk galt da jeg prøvde å svare. Prøv igjen.' }; console.error(e); }
+    CHAT.msgs.push({ who: 'ai', text: r.text, go: r.go });
+    CHAT.msgs = CHAT.msgs.slice(-60);
+    store.set('chat', CHAT.msgs);
+    renderChat();
+  }
+  $('chat-form').addEventListener('submit', e => { e.preventDefault(); const i = $('chat-in'); ask(i.value); i.value = ''; });
+  $('chat-sugg').addEventListener('click', e => { const b = e.target.closest('.chip-btn'); if (b) ask(b.textContent); });
+  $('chat-log').addEventListener('click', e => { const b = e.target.closest('[data-chat-go]'); if (b) showView(b.dataset.chatGo); });
+  $('chat-clear').addEventListener('click', () => { CHAT.msgs = []; store.set('chat', []); renderChat(); });
+  renderChat();
 
   renderRisk();
   renderTrades();
