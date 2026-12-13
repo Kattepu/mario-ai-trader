@@ -2,7 +2,7 @@
 // Bruker en falsk Kraken og falsk lagring, så ingen ekte ordre eller nøkler trengs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { krakenSign, tikk, makeDb } from '../src/core.js';
+import { krakenSign, tikk, makeDb, makeKraken } from '../src/core.js';
 import { handle } from '../src/index.js';
 
 const F = JSON.parse(fs.readFileSync(new URL('./fixture.json', import.meta.url)));
@@ -185,6 +185,23 @@ await test('Øvelse: virker uten ekte BUY-signal, bare i tørrkjøring, og telle
   // ekte modus: øvelse avvises
   const live = await call(mkEnv({ LIVE_ORDRE: 'ja' }), fakeKraken({ ask, hasKey: true }), '/forslag', { pair: F.pair, tf: F.tf, ovelse: true });
   assert.match(live.j.feil, /tørrkjøring/);
+});
+
+await test('Kraken-feil 526 fra Cloudflare: prøver igjen, og myntinfo har reserve', async () => {
+  let n = 0;
+  const flaky = async url => { n++; return n % 2 ? new Response('error code: 526', { status: 526 }) : new Response(JSON.stringify({ error: [], result: { XXBTZEUR: { a: ['100', '1', '1'], b: ['99', '1', '1'], c: ['99.5', '1'] } } })); };
+  const k = makeKraken({}, flaky, async () => {});
+  assert.equal((await k.ticker('XBTEUR')).ask, 100);
+  const dead = makeKraken({}, async () => new Response('error code: 526', { status: 526 }), async () => {});
+  assert.deepEqual(await dead.pairInfo('SOLEUR'), { lot: 8, dec: 2, min: 0.05, costmin: 0.45 });
+  await assert.rejects(dead.ticker('XBTEUR'), /Prøv igjen/);
+  // privat: 526 prøves igjen med ny nonce; andre feil prøves IKKE igjen (aldri dobbel ordre)
+  const seen = [];
+  const priv = makeKraken({ KRAKEN_KEY: 'k', KRAKEN_SECRET: 'c2VjcmV0' }, async (u, o) => { seen.push(o.body); return seen.length < 2 ? new Response('x', { status: 526 }) : new Response('{"error":[],"result":{"ZEUR":"12.5"}}'); }, async () => {});
+  assert.equal(await priv.eur(), 12.5); assert.equal(seen.length, 2); assert.notEqual(seen[0], seen[1]);
+  let c = 0;
+  const p2 = makeKraken({ KRAKEN_KEY: 'k', KRAKEN_SECRET: 'c2VjcmV0' }, async () => { c++; return new Response('error code: 524', { status: 524 }); }, async () => {});
+  await assert.rejects(p2.addOrder({ type: 'buy' })); assert.equal(c, 1);
 });
 
 console.log(`\n${pass} tester bestått – alt OK`);

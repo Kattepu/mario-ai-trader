@@ -56,22 +56,48 @@ export async function krakenSign(path, nonceStr, body, secretB64) {
   return b64(await crypto.subtle.sign('HMAC', key, msg));
 }
 
-export function makeKraken(env, fetchFn = fetch) {
+// Reserve hvis Kraken ikke svarer på AssetPairs (hentet fra Kraken 13.12.2026).
+const PAIR_INFO = {
+  XBTEUR: [1, 0.00006], ETHEUR: [2, 0.002], SOLEUR: [2, 0.05], XRPEUR: [5, 4], ADAEUR: [6, 20],
+  DOTEUR: [4, 3.9], LINKEUR: [5, 0.35], LTCEUR: [2, 0.08], XDGEUR: [7, 50], AVAXEUR: [3, 0.5],
+};
+const pairCache = new Map();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Cloudflare svarer av og til 525/526 (SSL-feil mellom Cloudflare og Kraken) – da nådde
+// forespørselen aldri Kraken, så det er trygt å prøve igjen.
+const RETRY = new Set([525, 526]);
+
+export function makeKraken(env, fetchFn = fetch, wait = sleep) {
   async function pub(path, q) {
-    const r = await fetchFn(`${KRAKEN}/0/public/${path}?${new URLSearchParams(q)}`);
-    const j = await r.json();
-    if (j.error && j.error.length) throw new Error('Kraken: ' + j.error.join(', '));
-    return j.result;
+    let last;
+    for (let i = 0; i < 4; i++) {
+      if (i) await wait(250 * i);
+      try {
+        const r = await fetchFn(`${KRAKEN}/0/public/${path}?${new URLSearchParams(q)}`);
+        const t = await r.text();
+        let j; try { j = JSON.parse(t); } catch { last = `Kraken svarte ikke ordentlig (HTTP ${r.status}).`; continue; }
+        if (j.error && j.error.length) throw new Error('Kraken: ' + j.error.join(', '));
+        return j.result;
+      } catch (e) { if (/^Kraken:/.test(e.message)) throw e; last = 'Fikk ikke kontakt med Kraken: ' + e.message; }
+    }
+    throw new Error(last + ' Prøv igjen om litt.');
   }
   async function priv(method, params = {}) {
     if (!env.KRAKEN_KEY || !env.KRAKEN_SECRET) throw new Error('Kraken-nøkkel er ikke lagt inn på serveren.');
     const path = `/0/private/${method}`, n = nonce();
     const body = new URLSearchParams(Object.assign({ nonce: n }, params)).toString();
-    const r = await fetchFn(KRAKEN + path, {
-      method: 'POST', body,
-      headers: { 'API-Key': env.KRAKEN_KEY, 'API-Sign': await krakenSign(path, n, body, env.KRAKEN_SECRET), 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8' },
-    });
-    const j = await r.json();
+    let r;
+    for (let i = 0; ; i++) {
+      const n2 = i ? nonce() : n, body2 = i ? new URLSearchParams(Object.assign({ nonce: n2 }, params)).toString() : body;
+      r = await fetchFn(KRAKEN + path, {
+        method: 'POST', body: body2,
+        headers: { 'API-Key': env.KRAKEN_KEY, 'API-Sign': await krakenSign(path, n2, body2, env.KRAKEN_SECRET), 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8' },
+      });
+      if (!RETRY.has(r.status) || i >= 3) break; // bare SSL-feil før Kraken prøves igjen (aldri dobbel ordre)
+      await wait(250 * (i + 1));
+    }
+    const t = await r.text();
+    let j; try { j = JSON.parse(t); } catch { throw new Error(`Kraken svarte ikke ordentlig (HTTP ${r.status}). Prøv igjen om litt.`); }
     if (j.error && j.error.length) throw new Error('Kraken: ' + j.error.join(', '));
     return j.result;
   }
@@ -83,7 +109,17 @@ export function makeKraken(env, fetchFn = fetch) {
       return res[key].map(r => ({ t: +r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[6] }));
     },
     async ticker(pair) { const res = await pub('Ticker', { pair }); const d = res[Object.keys(res)[0]]; return { ask: +d.a[0], bid: +d.b[0], last: +d.c[0] }; },
-    async pairInfo(pair) { const res = await pub('AssetPairs', { pair }); const d = res[Object.keys(res)[0]]; return { lot: +d.lot_decimals, dec: +d.pair_decimals, min: +d.ordermin, costmin: +(d.costmin || 0) }; },
+    async pairInfo(pair) {
+      if (pairCache.has(pair)) return pairCache.get(pair);
+      try {
+        const res = await pub('AssetPairs', { pair }); const d = res[Object.keys(res)[0]];
+        const info = { lot: +d.lot_decimals, dec: +d.pair_decimals, min: +d.ordermin, costmin: +(d.costmin || 0) };
+        pairCache.set(pair, info); return info;
+      } catch (e) {
+        const f = PAIR_INFO[pair]; if (!f) throw e;
+        return { lot: 8, dec: f[0], min: f[1], costmin: 0.45 };
+      }
+    },
     async eur() { const b = await priv('Balance'); return parseFloat(b.ZEUR || b.EUR || '0'); },
     addOrder: p => priv('AddOrder', p),
     query: txid => priv('QueryOrders', { txid }),

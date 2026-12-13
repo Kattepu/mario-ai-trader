@@ -22,12 +22,11 @@ export async function handle(req, env, deps = {}) {
   const path = new URL(req.url).pathname;
   if (req.method === 'GET' && path === '/') return json(req, { ok: true, navn: 'Mario AI ordre-server', modus: settings(env).live ? 'ekte' : 'tørrkjøring' });
   if (req.method === 'GET' && path === '/diag') {
-    // Diagnose: når serveren Kraken? (bare offentlige data, ingen nøkler)
-    const out = {};
-    for (const u of ['/0/public/Time', '/0/public/Ticker?pair=XBTEUR', '/0/public/OHLC?pair=XBTEUR&interval=240', '/0/public/OHLC?pair=XBTEUR&interval=1', '/0/public/AssetPairs?pair=XBTEUR', '/0/public/SystemStatus'])
-      for (let i = 0; i < 3; i++) {
-        try { const r = await fetch('https://api.kraken.com' + u); const t = await r.text(); out[u + ' #' + i] = r.status + ' ' + t.slice(0, 40); } catch (e) { out[u + ' #' + i] = 'ERR ' + e.message; }
-      }
+    // Diagnose: når serveren Kraken? (bare offentlige data, ingen nøkler, ingen ordre)
+    const k = makeKraken(env), out = {};
+    for (const [n, f] of [['ticker', () => k.ticker('XBTEUR')], ['pairInfo', () => k.pairInfo('XBTEUR')], ['candles', async () => (await k.candles('XBTEUR', 240)).length]]) {
+      try { out[n] = await f(); } catch (e) { out[n] = 'FEIL: ' + e.message; }
+    }
     return json(req, out);
   }
   if (req.method !== 'POST') return json(req, { feil: 'Ikke funnet.' }, 404);
