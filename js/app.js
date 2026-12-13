@@ -99,11 +99,34 @@
     runAnalysis(true);
     render();
     hideSplash();
+    welcome();
   }
+
+  // ---------- Velkommen tilbake, Mario ----------
+  let welcomeTimer = 0;
+  function welcome() {
+    const a = S.analysis;
+    $('welcome-sub').textContent = S.price
+      ? `BTC/EUR ${eur(S.price)} · ${TF_NAME} · analysen sier ${a ? a.signal : '…'}`
+      : 'Henter markedsdata…';
+    const w = $('welcome');
+    w.classList.add('out'); w.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => w.classList.remove('out')));
+    clearTimeout(welcomeTimer);
+    welcomeTimer = setTimeout(() => { w.classList.add('out'); setTimeout(() => { w.hidden = true; }, 400); }, 5000);
+  }
+  $('welcome').addEventListener('click', () => { $('welcome').classList.add('out'); setTimeout(() => { $('welcome').hidden = true; }, 400); });
+  // iPhone holder appen i bakgrunnen: hils også når du kommer tilbake etter minst 5 minutter.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) welcome();
+  });
 
   // Lagre siste candles på telefonen, så appen har noe å vise uten nett.
   function saveCandles() { store.set(CANDLEKEY, { saved: Math.floor(Date.now() / 1000), candles: S.candles.slice(-720) }); }
 
+  $('splash-text').textContent = 'Velkommen tilbake, Mario';
   function hideSplash() {
     const s = $('splash'); if (!s) return;
     s.classList.add('gone');
@@ -513,7 +536,8 @@
   function showSub(sub) {
     $('push-on').hidden = true;
     $('push-setup').hidden = false;
-    $('push-status').innerHTML = '<b class="up">Varsler er slått på for denne telefonen.</b>';
+    $('push-status').innerHTML = '<b class="up">Varsler er på.</b>';
+    $('push-key').hidden = !!store.get('pushDone', false); // vis nøkkelen bare under oppsettet
     // Det du limer inn i GitHub: varsel-adressen + den private nøkkelen.
     $('push-sub').value = JSON.stringify({ sub: sub.toJSON(), key: store.get('vapid', {}).priv });
   }
@@ -526,6 +550,7 @@
       const keys = await makeKeys();
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(keys.pub) });
       store.set('vapid', keys);
+      store.set('pushDone', false);
       showSub(sub);
     } catch (e) { $('push-status').textContent = 'Kunne ikke slå på varsler: ' + e.message; }
   });
@@ -535,6 +560,7 @@
     try { await navigator.clipboard.writeText(t.value); }
     catch { t.focus(); t.select(); document.execCommand && document.execCommand('copy'); }
     $('push-copy').textContent = 'Kopiert ✓';
+    store.set('pushDone', true); // etter kopiering skjules nøkkelen neste gang appen åpnes
     setTimeout(() => { $('push-copy').textContent = 'Kopier nøkkel'; }, 2500);
   });
 
@@ -548,6 +574,7 @@
     const sub = await reg.pushManager.getSubscription();
     if (sub) await sub.unsubscribe();
     store.set('vapid', null);
+    store.set('pushDone', false);
     pushInit();
   });
 

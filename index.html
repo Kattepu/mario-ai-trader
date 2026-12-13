@@ -23,7 +23,7 @@
 <div id="splash" class="splash" aria-hidden="true">
   <img src="icons/icon-192.png" alt="" width="88" height="88">
   <b>Mario AI Trader</b>
-  <span>Henter markedsdata…</span>
+  <span id="splash-text">Henter markedsdata…</span>
   <i class="spin"></i>
 </div>
 
@@ -41,6 +41,7 @@
   </div>
 </header>
 
+<div id="welcome" class="welcome" role="status" hidden><b>Velkommen tilbake, Mario!</b><span id="welcome-sub"></span></div>
 <div id="banner" class="banner" hidden></div>
 <div id="update" class="update" hidden>
   <span>En ny versjon av appen er klar.</span>
@@ -138,14 +139,17 @@
     <p id="push-status" class="muted small">Sjekker…</p>
     <button id="push-on" class="btn primary" hidden>Slå på varsler</button>
     <div id="push-setup" hidden>
-      <p class="small">Siste steg: kopier varsel-nøkkelen og lim den inn i GitHub som en <b>secret</b> med navnet <code>VARSEL_NOKKEL</code>. Nøkkelen er hemmelig – ikke del den med andre.</p>
-      <textarea id="push-sub" readonly rows="4" aria-label="Varsel-nøkkel"></textarea>
       <div class="btn-row">
-        <button id="push-copy" class="btn">Kopier nøkkel</button>
         <button id="push-test" class="btn ghost">Test på telefonen</button>
+        <button id="push-off" class="btn ghost">Slå av varsler</button>
       </div>
-      <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
-      <button id="push-off" class="btn tiny">Slå av varsler</button>
+      <!-- Varsel-nøkkelen er skjult. Trengs bare hvis varslene må settes opp på nytt. -->
+      <div id="push-key" hidden>
+        <p class="small">Lim nøkkelen inn i GitHub som en <b>secret</b> med navnet <code>VARSEL_NOKKEL</code>. Den er hemmelig – ikke del den med andre.</p>
+        <textarea id="push-sub" readonly rows="4" aria-label="Varsel-nøkkel"></textarea>
+        <button id="push-copy" class="btn">Kopier nøkkel</button>
+        <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
+      </div>
     </div>
     <p class="note">Varsler sendes når analysen gir BUY eller SELL på 1t eller 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
   </section>
@@ -170,7 +174,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.5 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.6 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 

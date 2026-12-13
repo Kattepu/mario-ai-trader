@@ -195,12 +195,23 @@ td { padding: 8px; border-bottom: 1px solid var(--grid); }
 #practice { margin-top: 12px; }
 .practice-note { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: #241b4d; color: #d9ceff; font-size: 13px; }
 
+/* ---------- velkommen ---------- */
+.welcome {
+  position: fixed; z-index: 20; left: 12px; right: 12px; top: calc(76px + env(safe-area-inset-top));
+  max-width: 420px; margin: 0 auto; padding: 12px 14px; border-radius: 14px;
+  background: linear-gradient(135deg, #2a1f63, #1b2030); border: 1px solid #3d3180;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45); display: grid; gap: 2px;
+  transition: opacity .4s, transform .4s;
+}
+.welcome b { font-size: 16px; }
+.welcome span { font-size: 13px; color: #c9c0f0; }
+.welcome.out { opacity: 0; transform: translateY(-10px); }
+
 /* ---------- varsler ---------- */
 textarea { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: none; margin: 6px 0 10px; }
 .btn-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .btn-row .btn { margin: 0; }
 .btn.link { display: block; text-align: center; text-decoration: none; margin: 8px 0; }
-#push-off { margin-top: 4px; }
 code { font-size: 12px; background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
 
 /* ---------- oppstartsskjerm og oppdatering ---------- */
