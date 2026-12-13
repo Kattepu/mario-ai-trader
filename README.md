@@ -83,9 +83,8 @@ Appen lagrer filene sine på telefonen. Etter en endring må du øke `VERSION` �
 
 ### Varsler
 GitHub Actions kjører `notifier/check.js` hvert 15. minutt. Den bruker samme analyse som appen, på 1t og 4t, og sender push-varsel ved nye BUY/SELL-signaler.
-Det trengs to *secrets* i GitHub (**Settings → Secrets and variables → Actions**):
-- `VAPID_PRIVATE_KEY`: privat nøkkel for push. Den ligger aldri i koden.
-- `PUSH_SUBSCRIPTION`: varsel-nøkkelen du kopierer fra appen (kortet **Varsler**).
+Det trengs én *secret* i GitHub (**Settings → Secrets and variables → Actions**):
+- `VARSEL_NOKKEL`: varsel-nøkkelen du kopierer fra appen (kortet **Varsler**). Telefonen lager nøklene selv, så den private nøkkelen ligger aldri i koden.
 
 Test: **Actions → Varsler → Run workflow**. Tidsrammene endres i `.github/workflows/varsler.yml` (`TIMEFRAMES`).
 Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivitet på 60 dager. Da trykker du **Enable workflow** under Actions.

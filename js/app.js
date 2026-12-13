@@ -439,9 +439,16 @@
   }
 
   // ---------- push-varsler ----------
-  // Offentlig nøkkel (trygg å vise). Den private ligger bare i GitHub secrets.
-  const VAPID_PUBLIC = 'BJLXTMDgB0on8E_XNMSG1-MW-_U6JFQfMCvSWQGqqgyTgzAolgQHztYfUBmN41f8541SPq2MEe4RGHCbkh_hh5A';
+  // Nøklene lages HER på telefonen. Den private nøkkelen forlater bare telefonen
+  // når du selv limer den inn som secret i GitHub.
   const b64u = s => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+  const toB64u = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function makeKeys() {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+    return { pub: toB64u(pub), priv: jwk.d };
+  }
 
   async function pushInit() {
     const st = $('push-status');
@@ -454,7 +461,8 @@
     }
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
-    if (sub) return showSub(sub);
+    if (sub && store.get('vapid', null)) return showSub(sub);
+    if (sub) await sub.unsubscribe(); // nøklene er borte – må slås på på nytt
     $('push-setup').hidden = true;
     $('push-on').hidden = false;
     st.textContent = Notification.permission === 'denied'
@@ -466,7 +474,8 @@
     $('push-on').hidden = true;
     $('push-setup').hidden = false;
     $('push-status').innerHTML = '<b class="up">Varsler er slått på for denne telefonen.</b>';
-    $('push-sub').value = JSON.stringify(sub);
+    // Det du limer inn i GitHub: varsel-adressen + den private nøkkelen.
+    $('push-sub').value = JSON.stringify({ sub: sub.toJSON(), key: store.get('vapid', {}).priv });
   }
 
   $('push-on').addEventListener('click', async () => {
@@ -474,7 +483,9 @@
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { $('push-status').textContent = 'Du sa nei til varsler. Du kan endre det i iPhone-innstillinger → Varslinger → Mario Trader.'; return; }
       const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
+      const keys = await makeKeys();
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(keys.pub) });
+      store.set('vapid', keys);
       showSub(sub);
     } catch (e) { $('push-status').textContent = 'Kunne ikke slå på varsler: ' + e.message; }
   });
@@ -496,6 +507,7 @@
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
     if (sub) await sub.unsubscribe();
+    store.set('vapid', null);
     pushInit();
   });
 

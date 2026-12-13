@@ -37,8 +37,7 @@ jobs:
           TIMEFRAMES: '60,240'      # 1t og 4t. Legg til 15 for 15m: '15,60,240'
           FEE: '0.004'              # gebyr per side (0,40 %)
           TEST: ${{ inputs.test == true }}
-          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
-          PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
+          VARSEL_NOKKEL: ${{ secrets.VARSEL_NOKKEL }}
         run: node notifier/check.js
       - name: Lagre varselstatus
         if: always()

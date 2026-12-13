@@ -7,16 +7,17 @@
  * 3. Sender push-varsel til iPhonen hvis siste lukkede candle gir BUY eller SELL.
  * Den handler ALDRI. Den sender bare et varsel.
  *
- * Hemmeligheter (legges inn i GitHub → Settings → Secrets and variables → Actions):
- *   VAPID_PRIVATE_KEY  – privat nøkkel for push (aldri i koden!)
- *   PUSH_SUBSCRIPTION  – «varsel-nøkkelen» du kopierer fra appen
+ * Hemmelighet (GitHub → Settings → Secrets and variables → Actions):
+ *   VARSEL_NOKKEL – «varsel-nøkkelen» du kopierer fra appen (kortet Varsler).
+ *   Den inneholder varsel-adressen til telefonen og en privat nøkkel som
+ *   telefonen selv laget. Den ligger aldri i koden.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const webpush = require('web-push');
 const A = require('../js/analysis.js');
 
-const VAPID_PUBLIC_KEY = 'BJLXTMDgB0on8E_XNMSG1-MW-_U6JFQfMCvSWQGqqgyTgzAolgQHztYfUBmN41f8541SPq2MEe4RGHCbkh_hh5A';
 const APP_URL = 'https://kattepu.github.io/mario-ai-trader/';
 const TIMEFRAMES = (process.env.TIMEFRAMES || '60,240').split(',').map(Number);
 const FEE = parseFloat(process.env.FEE || '0.004');
@@ -33,24 +34,29 @@ async function candles(tf) {
   return j.result[key].map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[6] }));
 }
 
-function subscriptions() {
-  const raw = (process.env.PUSH_SUBSCRIPTION || '').trim();
+// Leser VARSEL_NOKKEL: { sub, key } – eller en liste av dem for flere telefoner.
+function receivers() {
+  const raw = (process.env.VARSEL_NOKKEL || '').trim();
   if (!raw) return [];
   const v = JSON.parse(raw);
-  return Array.isArray(v) ? v : [v];
+  return (Array.isArray(v) ? v : [v]).map(r => {
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.setPrivateKey(Buffer.from(r.key, 'base64url'));
+    return { sub: r.sub, vapid: { subject: APP_URL, publicKey: ecdh.getPublicKey('base64url'), privateKey: r.key } };
+  });
 }
 
 async function send(payload) {
-  const subs = subscriptions();
-  if (!subs.length || !process.env.VAPID_PRIVATE_KEY) {
-    console.log('  (Ingen PUSH_SUBSCRIPTION/VAPID_PRIVATE_KEY satt – ville sendt:)', payload.title, '–', payload.body);
+  let list;
+  try { list = receivers(); } catch (e) { console.log('  ✗ VARSEL_NOKKEL er ugyldig – kopier den på nytt fra appen.', e.message); return false; }
+  if (!list.length) {
+    console.log('  (Ingen VARSEL_NOKKEL satt – ville sendt:)', payload.title, '–', payload.body);
     return false;
   }
-  webpush.setVapidDetails(APP_URL, VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY.trim());
   let ok = false;
-  for (const s of subs) {
+  for (const r of list) {
     try {
-      await webpush.sendNotification(s, JSON.stringify(payload), { TTL: 3600, urgency: 'high' });
+      await webpush.sendNotification(r.sub, JSON.stringify(payload), { TTL: 3600, urgency: 'high', vapidDetails: r.vapid });
       ok = true;
       console.log('  ✓ Varsel sendt:', payload.title);
     } catch (e) {
