@@ -22,6 +22,12 @@
     volConfirm: 1.2,   // volum må være 1,2x snittet
     volStrong: 1.5,
     fee: 0.004,        // gebyr per side (0,40 % = Kraken Pro taker). Endres fra appen.
+    // --- valg som testes med tools/forskning.js (se README: «Strategiforskning») ---
+    requireTrend: true,  // aldri handle i sidelengs marked
+    htf: true,           // krev samme trend på høyere tidsramme (15m→1t, 1t→4t, 4t→1d)
+    stopMin: 0.8,        // minste avstand til stop-loss, i ATR
+    stopMax: 3,          // største avstand til stop-loss, i ATR
+    longOnly: false,     // true = bare BUY (spot)
   };
 
   const fmt = n => Math.round(n).toLocaleString('nb-NO');
@@ -29,6 +35,7 @@
 
   function analyze(closed, opts = {}) {
     const fee = opts.fee != null ? opts.fee : CFG.fee;
+    const O = Object.assign({}, CFG, opts);
     const n = closed.length;
     const res = {
       signal: 'WAIT', confidence: 0, trend: 'sideways', momentum: 'neutral',
@@ -66,6 +73,7 @@
     if (slope > 0.1) ts++; else if (slope < -0.1) ts--;
     if (struct === 'bullish') ts++; else if (struct === 'bearish') ts--;
     res.trend = ts >= 2 ? 'bullish' : ts <= -2 ? 'bearish' : 'sideways';
+    res.htfTrend = htfTrend(closed);
 
     // ---------- 2. Momentum ----------
     const c4 = closed[n - 4].c;
@@ -146,6 +154,7 @@
     }
 
     res.reasons.push(...pick.why);
+    res.trigger = pick.trigger;
     let points = pick.p;
 
     // ---------- 5. Nivåer: inngang, stop-loss og take-profit ----------
@@ -153,12 +162,12 @@
     let stop;
     if (dir === 1) {
       const base = pick.trigger === 'breakout' ? brokeUp.price - 0.5 * A : Math.min(last.l, touchedSup) - 0.3 * A;
-      stop = Math.min(base, entry - 0.8 * A);
-      stop = Math.max(stop, entry - 3 * A);
+      stop = Math.min(base, entry - O.stopMin * A);
+      stop = Math.max(stop, entry - O.stopMax * A);
     } else {
       const base = pick.trigger === 'breakout' ? brokeDown.price + 0.5 * A : Math.max(last.h, touchedRes) + 0.3 * A;
-      stop = Math.max(base, entry + 0.8 * A);
-      stop = Math.min(stop, entry + 3 * A);
+      stop = Math.max(base, entry + O.stopMin * A);
+      stop = Math.min(stop, entry + O.stopMax * A);
     }
     const risk = Math.abs(entry - stop);
     const next = dir === 1
@@ -185,6 +194,9 @@
     if (vol.ratio < CFG.volConfirm && pick.trigger === 'reversal') blockers.push('Reverseringen mangler volum.');
     if ((dir === 1 && res.momentum === 'bearish') || (dir === -1 && res.momentum === 'bullish')) blockers.push('Momentum peker motsatt vei – venter på bekreftelse.');
     if ((dir === 1 && res.trend === 'bearish') || (dir === -1 && res.trend === 'bullish')) blockers.push('Signal mot hovedtrenden.');
+    if (O.requireTrend && res.trend !== (dir === 1 ? 'bullish' : 'bearish')) blockers.push('Ingen klar trend i signalets retning.');
+    if (O.htf && res.htfTrend !== (dir === 1 ? 'bullish' : 'bearish')) blockers.push(`Trenden på høyere tidsramme er ${res.htfTrend === 'bullish' ? 'opp' : res.htfTrend === 'bearish' ? 'ned' : 'uklar'}.`);
+    if (O.longOnly && dir === -1) blockers.push('Bare kjøp er aktivert (spot).');
     if (res.confidence < CFG.minConfidence) blockers.push(`Sikkerhet ${res.confidence}% er under kravet på ${CFG.minConfidence}%.`);
 
     if (blockers.length) {
@@ -197,6 +209,27 @@
     }
     res.signal = dir === 1 ? 'BUY' : 'SELL';
     return res;
+  }
+
+  // Trend på høyere tidsramme: slår sammen candles (15m→1t, 1t→4t, 4t→1d)
+  // og ser om prisen er over/under MA20 som stiger/faller.
+  function htfTrend(closed) {
+    const step = closed[1].t - closed[0].t;
+    const f = step <= 3600 ? 4 : 6;
+    const big = [];
+    for (let i = 0; i < closed.length; i++) {
+      const k = closed[i], slot = Math.floor(k.t / (step * f));
+      const b = big[big.length - 1];
+      if (b && b.slot === slot) { b.h = Math.max(b.h, k.h); b.l = Math.min(b.l, k.l); b.c = k.c; b.n++; }
+      else big.push({ slot, o: k.o, h: k.h, l: k.l, c: k.c, n: 1 });
+    }
+    if (big.length && big[big.length - 1].n < f) big.pop(); // siste store candle er ikke ferdig
+    if (big.length < 25) return 'unknown';
+    const m = I.sma(big.map(b => b.c), 20), n = big.length;
+    const c = big[n - 1].c, now = m[n - 1], old = m[n - 4];
+    if (c > now && now > old) return 'bullish';
+    if (c < now && now < old) return 'bearish';
+    return 'sideways';
   }
 
   function addWatch(res, lv, price) {

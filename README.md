@@ -30,7 +30,8 @@ Et trading-dashboard for **BTC/EUR** med valgfri tidsramme: **15m, 1t eller 4t**
    - *Brudd:* candlen lukker tydelig over motstand (eller under støtte), med sterk candle og minst 1,5x snittvolum.
    - *Reversering:* prisen tester støtte eller motstand (også MA50), lager en reverseringscandle (hammer eller engulfing) og RSI snur.
 5. **Poeng (0–100 %):** trend, MA50, struktur, RSI, volum, trigger og risiko/belønning.
-6. **Sikkerhetssjekker:** Er noe av dette tilfellet, blir svaret **WAIT**:
+6. **Trendfiltre (fra v1.9):** Ingen handel i sidelengs marked, og trenden på høyere tidsramme (15m→1t, 1t→4t, 4t→1d) må peke samme vei.
+7. **Sikkerhetssjekker:** Er noe av dette tilfellet, blir svaret **WAIT**:
    - risiko/belønning *etter gebyrer* under 1:1,5
    - RSI overkjøpt ved BUY eller oversolgt ved SELL
    - signalet går mot trenden eller momentumet
@@ -81,6 +82,26 @@ Appen lagrer filene sine på telefonen. Etter en endring må du øke `VERSION` �
 
 **Uten nett:** Appen åpnes fortsatt og viser sist lagrede priser med et gult varsel. Når nettet er tilbake, oppdaterer den seg selv innen ett minutt.
 
+### Strategiforskning (v1.9)
+Strategien er testet på **10 mynter** (BTC, ETH, SOL, XRP, ADA, DOT, LINK, LTC, DOGE, AVAX) på 1t og 4t med gebyrer. Reglene ble justert bare på de 5 første (*trening*). De 5 siste (*kontroll*) ble brukt til å sjekke at forbedringen er ekte.
+
+| Strategi | Trening | Kontroll |
+|---|---|---|
+| v1 (gammel) | 20 handler, 25 % treff, **−3,7 R** | 23 handler, 37 % treff, +2,3 R |
+| v1.9 (trendfiltre) | 11 handler, 38 % treff, **+3,0 R** | 15 handler, 55 % treff, **+9,4 R** |
+
+Testet, men ikke tatt i bruk: bredere stop-loss (liten effekt), bare BUY (ustabil), mykere reverseringsregel (ingen effekt).
+
+**Ærlige forbehold:** Testperioden er kort (~120 dager på 4t, ~30 dager på 1t), og markedet falt mye i den. 22 av 26 signaler var SELL, og det meste av gevinsten kom i andre halvdel av perioden. Papirhandel fremover er den egentlige testen.
+
+Gjenta forskningen:
+```bash
+node tools/hent-data.js data
+node tools/forskning.js data '{}' detaljer                  # dagens strategi
+node tools/forskning.js data '{"htf":false}'                 # uten trendfilter på høyere tidsramme
+```
+I appen: **Test på 10 mynter** under *Test strategien på historikk*.
+
 ### Varsler
 GitHub Actions kjører `notifier/check.js` hvert 15. minutt. Den bruker samme analyse som appen, på 1t og 4t, og sender push-varsel ved nye BUY/SELL-signaler.
 Det trengs én *secret* i GitHub (**Settings → Secrets and variables → Actions**):
@@ -99,6 +120,7 @@ Merk: GitHub stopper planlagte kjøringer hvis repositoriet ikke har hatt aktivi
 | 1b | Valg av tidsramme (15m / 1t / 4t), egen signallogg per tidsramme | ✅ |
 | 1c | Fullverdig web-app: oppstartsskjerm, åpnes uten nett med sist lagrede data, melding når ny versjon er klar | ✅ |
 | 1d | Push-varsler til iPhonen ved BUY/SELL på 1t og 4t (GitHub Actions) | ✅ |
+| 1e | Strategiforskning på 10 mynter: trendfiltre, «Test på 10 mynter» i appen | ✅ |
 | 2 | Papirhandel i 2–4 uker. Juster reglene i `analysis.js` (`CFG`) ut fra signalloggen og backtesten | Neste |
 | 4 | Ekte AI-tekstanalyse med Claude: en server sender indikatorene til Claude API og viser en skriftlig vurdering. API-nøkkelen ligger **kun på serveren** | |
 | 5 | Ekte ordre via Kraken API: nøkkel **uten uttaksrett**, kun på serveren, og hver ordre krever din godkjenning i appen | Bare hvis steg 2 viser gode resultater |

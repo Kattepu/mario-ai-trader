@@ -33,6 +33,13 @@
     return res[key].map(r => ({ t: +r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[6] }));
   }
 
+  // Candles for en annen mynt (brukes av «Test på 10 mynter»).
+  async function candlesPair(pair) {
+    const res = await fetchJson(`${REST}/OHLC?pair=${pair}&interval=${INTERVAL}`);
+    const key = Object.keys(res).find(k => k !== 'last');
+    return res[key].map(r => ({ t: +r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[6] }));
+  }
+
   async function tickerRest() {
     const res = await fetchJson(`${REST}/Ticker?pair=${PAIR_REST}`);
     const d = res[Object.keys(res)[0]];
@@ -102,5 +109,5 @@
     return () => { stopped = true; ws && ws.close(); };
   }
 
-  root.Kraken = { loadCandles, tickerRest, live, setTimeframe };
+  root.Kraken = { loadCandles, candlesPair, tickerRest, live, setTimeframe };
 })(window);

@@ -83,6 +83,7 @@
         <div class="chips">
           <span id="trend" class="chip">Trend –</span>
           <span id="momentum" class="chip">Momentum –</span>
+          <span id="htf" class="chip">Større trend –</span>
         </div>
       </div>
     </div>
@@ -166,14 +167,17 @@
   <section class="card bt-card">
     <h2>Test strategien på historikk</h2>
     <p class="muted small">Kjører analysen candle for candle på de siste <span id="bt-span">~7 dagene</span>, uten å se inn i fremtiden, og sjekker om stop-loss eller take-profit ble nådd først.</p>
-    <button id="bt-btn" class="btn ghost">Kjør backtest</button>
+    <div class="btn-row">
+      <button id="bt-btn" class="btn ghost">Test på BTC</button>
+      <button id="bt-multi" class="btn ghost">Test på 10 mynter</button>
+    </div>
     <div id="bt-out"></div>
   </section>
 
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.8 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.9 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 

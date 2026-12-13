@@ -25,6 +25,7 @@
   const TFM = [15, 60, 240].includes(store.get('tf', 15)) ? store.get('tf', 15) : 15;
   const TF = TFM * 60; // sekunder per candle
   const TF_NAME = { 15: '15m', 60: '1t', 240: '4t' }[TFM];
+  const HTF_NAME = { 15: '1t', 60: '4t', 240: '1d' }[TFM]; // høyere tidsramme for trendfilteret
   const LOGKEY = TFM === 15 ? 'log' : 'log-' + TFM; // egen logg per tidsramme
   const CANDLEKEY = 'candles-' + TFM; // lagrede candles for bruk uten nett
   Kraken.setTimeframe(TFM);
@@ -214,6 +215,9 @@
     $('trend').className = 'chip ' + (a.trend === 'bullish' ? 'bull' : a.trend === 'bearish' ? 'bear' : '');
     $('momentum').textContent = 'Momentum: ' + mName;
     $('momentum').className = 'chip ' + (a.momentum === 'bullish' ? 'bull' : a.momentum === 'bearish' ? 'bear' : '');
+    const hName = { bullish: 'opp', bearish: 'ned', sideways: 'sidelengs', unknown: 'ukjent' }[a.htfTrend] || '–';
+    $('htf').textContent = `Trend ${HTF_NAME}: ${hName}`;
+    $('htf').className = 'chip ' + (a.htfTrend === 'bullish' ? 'bull' : a.htfTrend === 'bearish' ? 'bear' : '');
     $('analysed-at').textContent = 'Lukket candle ' + time(a.time);
 
     const show = a.signal !== 'WAIT';
@@ -423,24 +427,64 @@
   $('log-wait').addEventListener('change', renderLog);
   $('clear-log').addEventListener('click', () => { S.log = []; store.set(LOGKEY, S.log); renderLog(); });
 
+  // ---------- backtest ----------
+  const sumUp = tr => {
+    const w = tr.filter(t => t.outcome === 'win').length, l = tr.filter(t => t.outcome === 'loss').length;
+    return { n: tr.length, w, l, hit: w + l ? w / (w + l) * 100 : 0, R: tr.reduce((s, t) => s + t.R, 0) };
+  };
+  const rCls = v => v >= 0 ? 'up' : 'dn';
+  const sumBoxes = (s, buy, sell) => `<div class="bt-sum">
+      <div><span>Signaler</span><b>${s.n}</b></div>
+      <div><span>Treff (TP)</span><b class="up">${s.w}</b></div>
+      <div><span>Bom (SL)</span><b class="dn">${s.l}</b></div>
+      <div><span>Treffprosent</span><b>${num(s.hit, 0)} %</b></div>
+      <div><span>Sum i R</span><b class="${rCls(s.R)}">${num(s.R, 1)} R</b></div>
+      <div><span>BUY (${buy.n})</span><b class="${rCls(buy.R)}">${num(buy.R, 1)} R</b></div>
+      <div><span>SELL (${sell.n})</span><b class="${rCls(sell.R)}">${num(sell.R, 1)} R</b></div>
+    </div>
+    <p class="muted small">1 R = det du risikerer per handel (2 % av kontoen). Gebyrer er trukket fra. <b>BUY</b> er det som gir gevinst med euro på spot. <b>SELL</b> betyr å selge BTC du eier – det beskytter mot fall, men gir ikke gevinst hvis du ikke eier mynten. Få handler gir usikre tall.</p>`;
+
   $('bt-btn').addEventListener('click', () => {
     $('bt-out').innerHTML = '<p class="muted small">Regner…</p>';
     setTimeout(() => {
       const r = Analysis.backtest(closed(), 48, { fee: feeRate() });
-      const last = r.trades.slice(-8).reverse();
-      $('bt-out').innerHTML = `<div class="bt-sum">
-        <div><span>Signaler</span><b>${r.count}</b></div>
-        <div><span>Treff (TP)</span><b class="up">${r.wins}</b></div>
-        <div><span>Bom (SL)</span><b class="dn">${r.losses}</b></div>
-        <div><span>Treffprosent</span><b>${num(r.winRate, 0)} %</b></div>
-        <div><span>Sum i R</span><b class="${r.totalR >= 0 ? 'up' : 'dn'}">${num(r.totalR, 2)} R</b></div>
-      </div>
-      <p class="muted small">1 R = det du risikerer per handel (2 % av kontoen). +3 R betyr ca. +6 % på kontoen. Få handler gir usikre tall – test over lengre tid.</p>
-      ${last.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Tid</th><th>Signal</th><th>Inngang</th><th>Utfall</th><th>R</th></tr></thead><tbody>
+      const tr = r.trades, last = tr.slice(-8).reverse();
+      $('bt-out').innerHTML = sumBoxes(sumUp(tr), sumUp(tr.filter(t => t.signal === 'BUY')), sumUp(tr.filter(t => t.signal === 'SELL')))
+      + (last.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Tid</th><th>Signal</th><th>Inngang</th><th>Utfall</th><th>R</th></tr></thead><tbody>
       ${last.map(t => `<tr><td data-l="Tid">${esc(time(t.t))}</td><td data-l="Signal"><span class="tag ${t.signal}">${t.signal}</span></td><td data-l="Inngang">${num(t.entry)}</td>
         <td data-l="Utfall">${t.outcome === 'win' ? '<span class="up">Take-profit</span>' : t.outcome === 'loss' ? '<span class="dn">Stop-loss</span>' : 'Åpen'}</td><td data-l="R">${num(t.R, 2)}</td></tr>`).join('')}
-      </tbody></table></div>` : ''}`;
+      </tbody></table></div>` : '');
     }, 30);
+  });
+
+  // Samme strategi på 10 store mynter: mer testdata = sikrere svar.
+  const COINS = [['XBTEUR', 'BTC'], ['ETHEUR', 'ETH'], ['SOLEUR', 'SOL'], ['XRPEUR', 'XRP'], ['ADAEUR', 'ADA'],
+    ['DOTEUR', 'DOT'], ['LINKEUR', 'LINK'], ['LTCEUR', 'LTC'], ['XDGEUR', 'DOGE'], ['AVAXEUR', 'AVAX']];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  $('bt-multi').addEventListener('click', async () => {
+    const btn = $('bt-multi'); btn.disabled = true; $('bt-btn').disabled = true;
+    const rows = [], all = [];
+    try {
+      for (let i = 0; i < COINS.length; i++) {
+        const [pair, name] = COINS[i];
+        $('bt-out').innerHTML = `<p class="muted small">Tester ${esc(name)} (${i + 1} av ${COINS.length})…</p>`;
+        try {
+          const now = Date.now() / 1000;
+          const k = (await Kraken.candlesPair(pair)).filter(c => c.t + TF <= now);
+          await wait(30);
+          const tr = Analysis.backtest(k, 48, { fee: feeRate() }).trades;
+          all.push(...tr); rows.push([name, sumUp(tr)]);
+        } catch (e) { rows.push([name, null]); }
+        await wait(900); // vær snill mot Kraken (maks ca. 1 forespørsel i sekundet)
+      }
+      const days = Math.round(720 * TF / 86400);
+      $('bt-out').innerHTML = `<p class="muted small">${TF_NAME}, ca. ${days} dager per mynt.</p>`
+        + sumBoxes(sumUp(all), sumUp(all.filter(t => t.signal === 'BUY')), sumUp(all.filter(t => t.signal === 'SELL')))
+        + `<div class="scroll"><table class="coins"><thead><tr><th>Mynt</th><th>Signaler</th><th>Treff</th><th>Bom</th><th>Sum R</th></tr></thead><tbody>
+        ${rows.map(([n, s]) => s ? `<tr><td data-l="Mynt">${n}</td><td data-l="Signaler">${s.n}</td><td data-l="Treff">${s.w}</td><td data-l="Bom">${s.l}</td><td data-l="Sum R" class="${rCls(s.R)}">${num(s.R, 1)}</td></tr>`
+          : `<tr><td data-l="Mynt">${n}</td><td colspan="4" class="muted">Kunne ikke hentes</td></tr>`).join('')}
+        </tbody></table></div>`;
+    } finally { btn.disabled = false; $('bt-btn').disabled = false; }
   });
 
   document.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => {
