@@ -798,26 +798,79 @@
   $('coin-list').textContent = window.COINS.map(c => c.name).join(', ');
 
   // ---------- Mario AI (chat) ----------
-  const CHAT = { msgs: store.get('chat', []) };
+  // Med Claude: spørsmålet + et sammendrag av appens data sendes til DIN server
+  // (worker/ på Cloudflare), som har Claude-nøkkelen. Uten server eller nett:
+  // den innebygde assistenten (js/assistant.js) svarer.
+  const CHAT = { msgs: store.get('chat', []), busy: false };
+  const CL = { url: '', code: store.get('chatKode', '') };
+  const claudeOn = () => !!(CL.url && CL.code);
   const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
   function renderChat() {
-    if (!CHAT.msgs.length) CHAT.msgs.push({ who: 'ai', text: 'Hei Mario! 👋 Jeg er **Mario AI**. Spør meg om hva analysen sier nå, hvor mye du kan kjøpe, en mynt i skanneren, eller et trading-begrep du lurer på.' });
-    $('chat-log').innerHTML = CHAT.msgs.map(m => `<div class="msg ${m.who}"><div class="bubble">${md(m.text)}${(m.go || []).map(g => `<button class="btn tiny go" data-chat-go="${esc(g[1])}">${esc(g[0])} →</button>`).join('')}</div></div>`).join('');
+    if (!CHAT.msgs.length) CHAT.msgs.push({ who: 'ai', text: 'Hei Mario! 👋 Jeg er **Mario AI**. Spør meg om hva analysen sier nå, hvor mye du kan kjøpe, en mynt i skanneren, eller hva som helst du lurer på om trading.' });
+    $('chat-log').innerHTML = CHAT.msgs.map(m => `<div class="msg ${m.who}"><div class="bubble">${m.note ? `<span class="src">${esc(m.note)}</span>` : ''}${md(m.text)}${(m.go || []).map(g => `<button class="btn tiny go" data-chat-go="${esc(g[1])}">${esc(g[0])} →</button>`).join('')}</div></div>`).join('')
+      + (CHAT.busy ? '<div class="msg ai typing"><div class="bubble"><i></i><i></i><i></i></div></div>' : '');
     $('chat-sugg').innerHTML = Assistant.SUGGEST.map(q => `<button type="button" class="chip-btn">${esc(q)}</button>`).join('');
+    $('chat-mode').textContent = claudeOn() ? 'Claude' : 'Innebygd';
+    $('chat-mode').classList.toggle('on', claudeOn());
     const log = $('chat-log'); log.scrollTop = log.scrollHeight;
   }
-  function ask(q) {
-    q = q.trim(); if (!q) return;
+  function localAnswer(q) {
+    return Assistant.answer(q, {
+      a: S.analysis, price: S.price, change: S.changePct, tf: TF_NAME, htf: HTF_NAME,
+      bal: parseFloat($('r-bal').value), pct: parseFloat($('r-pct').value), fee: feeRate(),
+      scan: SC.data, stf: TFN[STF], trades: S.trades.filter(t => !!t.demo === S.demo), log: S.log, fmt: Analysis.fmt,
+    });
+  }
+  // Sammendrag av alt appen vet akkurat nå – sendes med til Claude.
+  function chatContext() {
+    const f = Analysis.fmt, a = S.analysis, L = [];
+    L.push(`Tidspunkt: ${new Date().toLocaleString('nb-NO')}${S.demo ? ' (DEMODATA – ikke ekte priser)' : ''}`);
+    if (S.price) L.push(`BTC/EUR pris nå: ${f(S.price)} €${S.changePct != null ? ` (${pct(S.changePct)} siste 24 t)` : ''}`);
+    if (a) {
+      L.push(`Analyse BTC/EUR ${TF_NAME}, lukket candle ${time(a.time)}: ${a.signal}, sikkerhet ${a.confidence} %${a.candidate ? `, nesten ${a.candidate}` : ''}. Trend ${TF_NAME}: ${a.trend}, trend ${HTF_NAME}: ${a.htfTrend}, momentum: ${a.momentum}.`);
+      const I = a.ind;
+      if (I && I.rsi != null) L.push(`RSI ${num(I.rsi, 1)}, MA50 ${f(I.ma50)} (helning ${num(I.maSlope, 2)} %), ATR ${f(I.atr)}, volum ${num(I.volRatio, 2)}× snitt, struktur ${I.structure}. Støtte: ${I.supports.map(x => f(x.price)).join(', ') || 'ingen'}. Motstand: ${I.resistances.map(x => f(x.price)).join(', ') || 'ingen'}.`);
+      if (a.signal !== 'WAIT' && a.levels) L.push(`Plan: inngang ${f(a.levels.entry)}, stop-loss ${f(a.levels.stop)}, take-profit ${f(a.levels.tp)}, R/R 1:${num(a.levels.rr, 2)} etter gebyrer.`);
+      L.push('Begrunnelse: ' + a.reasons.map(r => (r.k === 'pos' ? '+ ' : r.k === 'neg' ? '− ' : '• ') + r.t).join(' | '));
+      if (a.watch.length) L.push('Følger med på: ' + a.watch.join(' | '));
+    }
+    L.push(`Risikokalkulator: konto ${$('r-bal').value} EUR, risiko ${$('r-pct').value} % per handel, gebyr ${$('r-fee').value} % per side.`);
+    const d = SC.data;
+    if (d) {
+      L.push(`Skanner ${TFN[d.tf]} (oppdatert ${ago(d.at)}), trend = ${TFN[d.tf]}/${HTFN[d.tf]}:`);
+      d.rows.filter(r => !r.error).forEach(r => L.push(`• ${r.name}: ${r.signal} ${r.conf} %${r.candidate ? ` (nesten ${r.candidate})` : ''}, pris ${f(r.price)} €, 24 t ${r.chg == null ? '–' : num(r.chg, 1) + ' %'}, trend ${r.trend}/${r.htf}, RSI ${num(r.rsi, 0)}, volum ${num(r.vol, 1)}×${r.ev.length ? ', radar: ' + r.ev.map(e => e.short).join('; ') : ''}`));
+    }
+    const tr = S.trades.filter(t => !!t.demo === S.demo);
+    if (tr.length) {
+      const done = tr.filter(t => t.status !== 'open');
+      L.push(`Papirhandler: ${tr.length} (${tr.length - done.length} åpne). Lukket sum: ${eur(done.reduce((s, t) => s + (t.pnl || 0), 0), 2)}.`);
+      tr.slice(0, 5).forEach(t => L.push(`• ${t.dir === 1 ? 'BUY' : 'SELL'} ${num(t.size, 6)} BTC @ ${f(t.entry)}, SL ${f(t.stop)}, TP ${f(t.tp)}, ${t.status === 'open' ? 'åpen' : t.status + ', ' + eur(t.pnl, 2)}`));
+    } else L.push('Papirhandler: ingen ennå.');
+    return L.join('\n');
+  }
+  async function ask(q) {
+    q = q.trim(); if (!q || CHAT.busy) return;
     CHAT.msgs.push({ who: 'me', text: q });
-    let r;
-    try {
-      r = Assistant.answer(q, {
-        a: S.analysis, price: S.price, change: S.changePct, tf: TF_NAME, htf: HTF_NAME,
-        bal: parseFloat($('r-bal').value), pct: parseFloat($('r-pct').value), fee: feeRate(),
-        scan: SC.data, stf: TFN[STF], trades: S.trades.filter(t => !!t.demo === S.demo), log: S.log, fmt: Analysis.fmt,
-      });
-    } catch (e) { r = { text: 'Oi, noe gikk galt da jeg prøvde å svare. Prøv igjen.' }; console.error(e); }
-    CHAT.msgs.push({ who: 'ai', text: r.text, go: r.go });
+    if (claudeOn() && navigator.onLine !== false) {
+      CHAT.busy = true; renderChat();
+      try {
+        const history = CHAT.msgs.slice(-16).map(m => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.text }));
+        const r = await fetch(CL.url.replace(/\/$/, '') + '/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CL.code },
+          body: JSON.stringify({ messages: history, context: chatContext() }),
+          signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined,
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+        CHAT.msgs.push({ who: 'ai', text: j.text + (j.cut ? '\n\n(Svaret ble kuttet – spør gjerne «fortsett».)' : '') });
+      } catch (e) {
+        const b = localAnswer(q);
+        CHAT.msgs.push({ who: 'ai', text: b.text, go: b.go, note: `Claude svarte ikke (${e.name === 'TimeoutError' ? 'tidsavbrudd' : e.message}). Innebygd svar:` });
+      } finally { CHAT.busy = false; }
+    } else {
+      const b = localAnswer(q);
+      CHAT.msgs.push({ who: 'ai', text: b.text, go: b.go });
+    }
     CHAT.msgs = CHAT.msgs.slice(-60);
     store.set('chat', CHAT.msgs);
     renderChat();
@@ -825,8 +878,38 @@
   $('chat-form').addEventListener('submit', e => { e.preventDefault(); const i = $('chat-in'); ask(i.value); i.value = ''; });
   $('chat-sugg').addEventListener('click', e => { const b = e.target.closest('.chip-btn'); if (b) ask(b.textContent); });
   $('chat-log').addEventListener('click', e => { const b = e.target.closest('[data-chat-go]'); if (b) showView(b.dataset.chatGo); });
-  $('chat-clear').addEventListener('click', () => { CHAT.msgs = []; store.set('chat', []); renderChat(); });
+  $('chat-clear').addEventListener('click', () => { if (CHAT.busy) return; CHAT.msgs = []; store.set('chat', []); renderChat(); });
   renderChat();
+
+  // ---------- oppsett av Claude-chat (Innstillinger) ----------
+  function newCode() {
+    const b = crypto.getRandomValues(new Uint8Array(24));
+    CL.code = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    store.set('chatKode', CL.code); store.set('chatKodeCopied', false);
+  }
+  function renderClaude() {
+    if (!CL.code) newCode();
+    const copied = store.get('chatKodeCopied', false);
+    $('cl-code').value = CL.code;
+    $('cl-setup').hidden = !!CL.url && copied;
+    $('cl-new').hidden = !(CL.url && copied);
+    $('cl-status').innerHTML = CL.url && copied ? '<b class="up">Claude er koblet til ✓</b> Chatten i AI-fanen bruker Claude.'
+      : CL.url ? 'Serveren er klar. Kopier chat-koden under og legg den inn som <code>CHAT_KODE</code> i GitHub (hvis du ikke har gjort det), og kjør «Claude-chat» på nytt.'
+      : 'Ikke satt opp ennå. Følg stegene Claude ga deg i samtalen. Chatten bruker den innebygde assistenten så lenge.';
+    renderChat();
+  }
+  $('cl-copy').addEventListener('click', async () => {
+    const t = $('cl-code');
+    try { await navigator.clipboard.writeText(t.value); } catch { t.focus(); t.select(); document.execCommand && document.execCommand('copy'); }
+    store.set('chatKodeCopied', true);
+    $('cl-copy').textContent = 'Kopiert ✓';
+    setTimeout(() => { $('cl-copy').textContent = 'Kopier chat-kode'; renderClaude(); }, 2000);
+  });
+  $('cl-new').addEventListener('click', () => {
+    if (!confirm('Lage en ny chat-kode? Da må du lime den inn som CHAT_KODE i GitHub og kjøre «Claude-chat» på nytt før chatten virker igjen.')) return;
+    newCode(); renderClaude();
+  });
+  fetch('chat-config.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).then(c => { CL.url = (c && c.url) || ''; }).catch(() => {}).finally(renderClaude);
 
   renderRisk();
   renderTrades();

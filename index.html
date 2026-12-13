@@ -72,7 +72,7 @@
 
   <section id="chat" class="card chat-card" data-view="ai">
     <div class="card-head">
-      <div class="chat-title"><div class="logo sm" aria-hidden="true">AI</div><div><h2>Mario AI</h2><p class="muted small">Spør om trading, appen eller markedet nå</p></div></div>
+      <div class="chat-title"><div class="logo sm" aria-hidden="true">AI</div><div><h2>Mario AI <span id="chat-mode" class="mode">Innebygd</span></h2><p class="muted small">Spør om trading, appen eller markedet nå</p></div></div>
       <button id="chat-clear" class="btn tiny">Ny samtale</button>
     </div>
     <div id="chat-log" class="chat-log" aria-live="polite"></div>
@@ -81,7 +81,7 @@
       <input id="chat-in" type="text" placeholder="Skriv et spørsmål…" enterkeyhint="send" aria-label="Spørsmål til Mario AI">
       <button class="btn primary" aria-label="Send">Send</button>
     </form>
-    <p class="note">Mario AI kjører på telefonen din og bruker appens egne data. Den gir ikke finansiell rådgivning og kan aldri handle for deg.</p>
+    <p id="chat-note" class="note">Mario AI bruker appens egne data. Den gir ikke finansiell rådgivning og kan aldri handle for deg.</p>
   </section>
 
   <section id="skanner" class="card scan-card" data-view="skanner">
@@ -189,6 +189,22 @@
     <p class="note">Varsler sendes ved BUY/SELL på 1t og 4t for 10 mynter, og fra AI-radaren på 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
   </section>
 
+  <section id="claude" class="card claude-card" data-view="innstillinger">
+    <h2>Claude-chat</h2>
+    <p id="cl-status" class="small">Sjekker…</p>
+    <div id="cl-setup" hidden>
+      <p class="small">Chat-koden gjør at bare <b>din</b> app kan bruke Claude-nøkkelen. Lim den inn i GitHub som en <b>secret</b> med navnet <code>CHAT_KODE</code>.</p>
+      <textarea id="cl-code" readonly rows="2" aria-label="Chat-kode"></textarea>
+      <div class="btn-row">
+        <button id="cl-copy" class="btn">Kopier chat-kode</button>
+        <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
+      </div>
+    </div>
+    <button id="cl-new" class="btn ghost" hidden>Lag ny chat-kode</button>
+    <p class="note">Claude-nøkkelen ligger bare på serveren din hos Cloudflare – aldri i appen. Spørsmålet ditt og et sammendrag av markedsdataene sendes til Claude når du chatter.</p>
+  </section>
+
+
   <section class="card watch-card" data-view="innstillinger">
     <h2>AI-overvåking</h2>
     <p class="small">En robot på GitHub sjekker markedet <b>hvert 15. minutt</b>, også når telefonen er låst og appen er lukket.</p>
@@ -235,7 +251,7 @@
 </main>
 
 <footer class="foot">
-  <p>Mario AI Trader v1.13 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
+  <p>Mario AI Trader v1.14 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
   <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
 </footer>
 

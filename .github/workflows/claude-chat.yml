@@ -1,0 +1,79 @@
+# Mario AI – legger ut chat-serveren (worker/) på Cloudflare.
+# Kjøres når du trykker «Run workflow» på GitHub, og når worker/ endres.
+# Den hemmelige Claude-nøkkelen går rett fra GitHub-secrets til Cloudflare-secrets.
+name: Claude-chat
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/claude-chat.yml']
+
+permissions:
+  contents: write                   # for å lagre adressen til serveren i chat-config.json
+
+concurrency:
+  group: claude-chat
+  cancel-in-progress: false
+
+jobs:
+  legg-ut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CHAT_KODE: ${{ secrets.CHAT_KODE }}
+    steps:
+      - name: Sjekk at alle secrets finnes
+        run: |
+          ok=1
+          for s in CLOUDFLARE_API_TOKEN ANTHROPIC_API_KEY CHAT_KODE; do
+            if [ -z "${!s}" ]; then echo "::warning::Mangler secret $s (GitHub → Settings → Secrets and variables → Actions)"; ok=0; fi
+          done
+          if [ $ok = 0 ]; then
+            echo "SKIP=1" >> "$GITHUB_ENV"
+            # Når du trykker «Run workflow» selv, skal det feile tydelig. Ved vanlig kodeendring hopper vi bare over.
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then exit 1; fi
+          fi
+      - uses: actions/checkout@v4
+        if: env.SKIP != '1'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer
+        if: env.SKIP != '1'
+        working-directory: worker
+        run: npm ci --no-audit --no-fund
+      - name: Legg ut på Cloudflare
+        if: env.SKIP != '1'
+        working-directory: worker
+        run: |
+          set -o pipefail
+          npx wrangler deploy 2>&1 | tee deploy.log
+          url=$(grep -o 'https://[a-zA-Z0-9.-]*\.workers\.dev' deploy.log | head -1)
+          if [ -z "$url" ]; then echo "::error::Fant ikke adressen. Har du valgt et workers.dev-navn? Åpne Workers & Pages på dash.cloudflare.com én gang."; exit 1; fi
+          echo "URL=$url" >> "$GITHUB_ENV"
+      - name: Lagre nøklene som Cloudflare-secrets
+        if: env.SKIP != '1'
+        working-directory: worker
+        run: |
+          printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
+          printf '%s' "$CHAT_KODE" | npx wrangler secret put CHAT_KODE
+      - name: Sjekk at serveren svarer
+        if: env.SKIP != '1'
+        run: |
+          sleep 5
+          curl -sf "$URL/" && echo
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/chat" -H 'Content-Type: application/json' -d '{"messages":[{"role":"user","content":"test"}]}')
+          echo "Uten kode: HTTP $code (skal være 401)"
+          [ "$code" = 401 ]
+      - name: Fortell appen hvor serveren er
+        if: env.SKIP != '1'
+        run: |
+          printf '{ "url": "%s" }\n' "$URL" > chat-config.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add chat-config.json
+          git diff --cached --quiet || (git commit -m "Chat-server: adresse oppdatert" && git pull --rebase -q && git push)

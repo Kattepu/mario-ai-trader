@@ -256,6 +256,15 @@ code { font-size: 12px; background: var(--panel2); padding: 1px 5px; border-radi
 .chat-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .chat-form .btn { width: auto; padding: 0 16px; }
 
+h2 .mode { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--panel2); color: var(--muted); vertical-align: 2px; margin-left: 4px; }
+h2 .mode.on { background: rgba(141, 107, 255, .18); color: #c9bbff; }
+.bubble .src { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.typing .bubble { color: var(--muted); }
+.typing .bubble i { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+.typing .bubble i:nth-child(2) { animation-delay: .2s; } .typing .bubble i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+#cl-code { width: 100%; font: 12px "JetBrains Mono", monospace; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px; resize: none; }
+
 /* ---------- hjem: radar ---------- */
 .mini-row { display: flex; gap: 14px; align-items: center; }
 .mini-row .signal { width: 92px; height: 64px; font-size: 22px; }
