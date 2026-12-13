@@ -99,38 +99,19 @@
     runAnalysis(true);
     render();
     hideSplash();
-    welcome();
   }
 
-  // ---------- Velkommen tilbake, Mario ----------
-  let welcomeTimer = 0;
-  function welcome() {
-    const a = S.analysis;
-    $('welcome-sub').textContent = S.price
-      ? `BTC/EUR ${eur(S.price)} · ${TF_NAME} · analysen sier ${a ? a.signal : '…'}`
-      : 'Henter markedsdata…';
-    const w = $('welcome');
-    w.classList.add('out'); w.hidden = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => w.classList.remove('out')));
-    clearTimeout(welcomeTimer);
-    welcomeTimer = setTimeout(() => { w.classList.add('out'); setTimeout(() => { w.hidden = true; }, 400); }, 5000);
-  }
-  $('welcome').addEventListener('click', () => { $('welcome').classList.add('out'); setTimeout(() => { $('welcome').hidden = true; }, 400); });
-  // iPhone holder appen i bakgrunnen: hils også når du kommer tilbake etter minst 5 minutter.
-  let hiddenAt = 0;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) hiddenAt = Date.now();
-    else if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) welcome();
-  });
 
   // Lagre siste candles på telefonen, så appen har noe å vise uten nett.
   function saveCandles() { store.set(CANDLEKEY, { saved: Math.floor(Date.now() / 1000), candles: S.candles.slice(-720) }); }
 
-  $('splash-text').textContent = 'Velkommen tilbake, Mario';
+  // Oppstartsskjermen («Velkommen tilbake, Mario») vises i minst 2 sekunder.
   function hideSplash() {
     const s = $('splash'); if (!s) return;
-    s.classList.add('gone');
-    setTimeout(() => s.remove(), 400);
+    setTimeout(() => {
+      s.classList.add('gone');
+      setTimeout(() => s.remove(), 400);
+    }, Math.max(0, 2000 - performance.now()));
   }
 
   function startDemo() {
