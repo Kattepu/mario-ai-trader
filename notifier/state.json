@@ -1,6 +1,8 @@
 {
   "radar-ADAEUR-240": {
-    "setup-": 1797148800
+    "setup-": 1797148800,
+    "breakout+": 1797206400,
+    "volume+": 1797206400
   },
   "radar-LTCEUR-240": {
     "rsi-": 1797148800
