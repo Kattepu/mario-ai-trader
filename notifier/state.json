@@ -3,12 +3,28 @@
     "setup-": 1797148800,
     "breakout+": 1797206400,
     "volume+": 1797206400,
-    "breakout-": 1797264000
+    "breakout-": 1797264000,
+    "trend-": 1797321600,
+    "rsi+": 1797321600
   },
   "radar-LTCEUR-240": {
     "rsi-": 1797148800
   },
   "radar-XRPEUR-240": {
-    "breakout-": 1797264000
+    "breakout-": 1797264000,
+    "rsi+": 1797321600
+  },
+  "radar-XBTEUR-240": {
+    "rsi+": 1797321600,
+    "volume+": 1797321600
+  },
+  "radar-ETHEUR-240": {
+    "volume+": 1797321600
+  },
+  "radar-SOLEUR-240": {
+    "setup-": 1797321600
+  },
+  "radar-XDGEUR-240": {
+    "rsi+": 1797321600
   }
 }
