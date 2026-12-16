@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f2.6';
+  const VER = 'f2.7';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -401,11 +401,12 @@
         if (side) [...side.start, ...side.benk].forEach(x => { if (!tropp.has(x.id)) tropp.set(x.id, x); });
       }
       if (!tropp.size) throw new Error('Fant ingen tropp i de siste kampene.');
+      D.mf.feil = ''; save();
       const fornavn = (D.profil.navn || '').trim().toLowerCase();
       const liste = [...tropp.values()].sort((a, b) => (b.navn.toLowerCase().startsWith(fornavn) && fornavn ? 1 : 0) - (a.navn.toLowerCase().startsWith(fornavn) && fornavn ? 1 : 0) || (a.nr ?? 99) - (b.nr ?? 99));
       $('mf-tropp').innerHTML = '<p class="small muted">Trykk på deg selv:</p>' + liste.map(x => `<button data-mfmeg="${esc(x.id)}" data-navn="${esc(x.navn)}" class="${fornavn && x.navn.toLowerCase().startsWith(fornavn) ? 'on' : ''}"><b>${x.nr ?? ''}</b> ${esc(x.navn)}</button>`).join('');
       $('mf-tropp').hidden = false;
-    } catch (e) { toast(e.message); } finally { MF.busy = false; renderMF(); }
+    } catch (e) { D.mf = Object.assign(D.mf || {}, { feil: e.message }); save(); toast(e.message); } finally { MF.busy = false; renderMF(); }
   }
   async function mfSync(manuell) {
     const pid = D.profil.fiksId; if (!pid || MF.busy) return;
@@ -441,7 +442,7 @@
     $('mf-pill').textContent = koblet ? (mf.feil ? 'Feil' : 'Koblet til') : 'Ikke koblet'; $('mf-pill').className = 'pill' + (koblet && !mf.feil ? '' : ' gold');
     const antall = D.kamper.filter(k => k.fiksKamp).length;
     $('mf-status').textContent = koblet ? (mf.feil ? '⚠️ ' + mf.feil : `${p.fiksNavn || 'Deg'} · ${antall} kamper hentet. Spilletid, mål og kort fra kamprapportene legges inn i kamploggen automatisk.`)
-      : 'Henter kampene dine fra fotball.no (samme data som i MinFotball): spilletid, mål, kort og resultat – rett inn i kamploggen.';
+      : mf.feil ? '⚠️ ' + mf.feil + ' Prøv «Finn meg i troppen» igjen.' : 'Henter kampene dine fra fotball.no (samme data som i MinFotball): spilletid, mål, kort og resultat – rett inn i kamploggen.';
   }
   $('mf-finn').addEventListener('click', mfFinn);
   $('mf-hent').addEventListener('click', () => mfSync(true));
@@ -465,14 +466,21 @@
     if (!WH.url) return;
     XPS.busy = true; renderXps();
     try {
-      const r = await fetch(WH.url + '/kalender', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: D.xps.url, ny: !!ny }) });
+      const r = await fetch(WH.url + '/kalender', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: D.xps.url, ny: !!ny || !(D.xps.data && 'lest' in D.xps.data) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.feil || 'HTTP ' + r.status);
-      D.xps.data = { okter: j.okter, navn: j.navn, gjentar: j.gjentar }; D.xps.hentet = Date.now(); D.xps.feil = ''; save();
+      D.xps.data = { okter: j.okter, navn: j.navn, totalt: j.totalt, lest: j.lest, faste: j.faste, forste: j.forste, siste: j.siste }; D.xps.hentet = Date.now(); D.xps.feil = ''; save();
       if (manuell) toast(`📅 ${j.okter.filter(e => e.start.slice(0, 10) >= today()).length} kommende økter hentet ✓`);
       renderIdag(); renderKost();
     } catch (e) { D.xps.feil = e.message; save(); if (manuell) toast(e.message); }
     finally { XPS.busy = false; renderXps(); }
+  }
+  const kortDato = d => d ? new Date(d + 'T12:00').toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  function xpsForklar(kom) {
+    const d = D.xps && D.xps.data; if (!d || kom || d.totalt == null) return '';
+    if (!d.totalt) return ' Kalenderlenken virker, men kalenderen er tom. Kanskje lenken gjelder en annen kalender/lag, eller at treneren ikke har lagt inn økter ennå.';
+    if (!d.lest) return ` Kalenderen har ${d.totalt} hendelser, men appen klarte ikke å lese tidspunktene. Si fra, så fikser vi det.`;
+    return ` Kalenderen har ${d.totalt} hendelser (${kortDato(d.forste)} – ${kortDato(d.siste)}${d.faste ? `, ${d.faste} faste` : ''}), men ingen de neste 14 dagene${d.siste && d.siste < today() ? ' – den siste er allerede passert. Nye økter dukker opp når treneren legger dem inn' : ''}.`;
   }
   function renderXps() {
     const x = D.xps, koblet = !!(x && x.url);
@@ -481,7 +489,7 @@
     $('xps-hent').textContent = XPS.busy ? 'Henter…' : 'Hent nå';
     const kom = xpsOkter().filter(e => e.start.slice(0, 10) >= today() && e.start.slice(0, 10) <= daysAgo(-14)).length;
     $('xps-status').textContent = !koblet ? 'Lim inn kalenderlenken fra XPS, så kommer treningsøktene dine rett inn i dagsplanen.'
-      : x.feil ? '⚠️ ' + x.feil : x.hentet ? `${x.data && x.data.navn ? x.data.navn + ' · ' : ''}${kom} økter de neste 14 dagene. Oppdateres automatisk.${x.data && x.data.gjentar ? ' (Noen faste økter gjentas – bare første gang vises.)' : ''}` : 'Henter…';
+      : x.feil ? '⚠️ ' + x.feil : x.hentet ? `${x.data && x.data.navn ? x.data.navn + ' · ' : ''}${kom} økter de neste 14 dagene. Oppdateres automatisk.` + xpsForklar(kom) : 'Henter…';
   }
   function renderXpsKort() {
     const idag = today(), imorgen = daysAgo(-1), n = new Date(), naa = `${idag}T${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
@@ -503,7 +511,7 @@
   $('xps-fra').addEventListener('click', () => { if (confirm('Koble fra XPS-kalenderen?')) { D.xps = null; save(); renderXps(); renderIdag(); } });
 
   async function fotballHent() {
-    if (D.xps && D.xps.url && Date.now() - (D.xps.hentet || 0) > 30 * 6e4) xpsHent(false);
+    if (D.xps && D.xps.url && (Date.now() - (D.xps.hentet || 0) > 30 * 6e4 || !(D.xps.data && 'lest' in D.xps.data))) xpsHent(false);
     if (!D.mf || Date.now() - (D.mf.listeHentet || 0) > 6 * 36e5) {
       if (D.profil.fiksId) mfSync(false).then(() => { renderIdag(); renderKost(); });
       else mfKamper().then(() => { renderIdag(); renderKost(); }).catch(() => {});

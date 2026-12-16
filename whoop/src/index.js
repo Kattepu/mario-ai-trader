@@ -156,7 +156,7 @@ export function lesIcs(tekst) {
   for (const l of linjer) {
     if (l === 'BEGIN:VEVENT') { e = {}; continue; }
     if (l === 'END:VEVENT') {
-      if (e && e.start && e.tittel) ut.push(e);
+      if (e && e.start && !e.avlyst) { if (!e.tittel) e.tittel = 'Økt'; ut.push(e); }
       e = null; continue;
     }
     if (!e) continue;
@@ -166,8 +166,43 @@ export function lesIcs(tekst) {
     else if (navn === 'SUMMARY') e.tittel = avIcs(verdi).slice(0, 120);
     else if (navn === 'LOCATION') e.sted = avIcs(verdi).slice(0, 120);
     else if (navn === 'DTEND') { const t = icsTid(navn, verdi); if (t) e.slutt = t.start; }
-    else if (navn === 'RRULE') e.gjentar = true;
+    else if (navn === 'RRULE') { e.gjentar = true; e.rrule = verdi.trim(); }
+    else if (navn === 'EXDATE') { e.unntak = (e.unntak || []).concat(verdi.split(',').map(v => (icsTid(navn, v) || {}).start).filter(Boolean)); }
+    else if (navn === 'RECURRENCE-ID') { const t = icsTid(navn, verdi); if (t) e.erstatter = t.start; }
+    else if (navn === 'UID') e.uid = verdi.trim();
+    else if (navn === 'STATUS' && /CANCELLED/i.test(verdi)) e.avlyst = true;
     else if (navn === 'DESCRIPTION') e.info = avIcs(verdi).slice(0, 200);
+  }
+  return ut.sort((a, b) => a.start.localeCompare(b.start));
+}
+// Utvider faste økter (RRULE: DAILY/WEEKLY med INTERVAL, COUNT, UNTIL, BYDAY, EXDATE) innenfor [fra, til]
+const UKEDAG = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+const naiv = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13) || 0, +s.slice(14, 16) || 0);
+const tilStr = ms => new Date(ms).toISOString().slice(0, 16);
+export function utvidIcs(hendelser, fra, til) {
+  const erstattet = new Set(hendelser.filter(e => e.erstatter && e.uid).map(e => e.uid + '|' + e.erstatter));
+  const ut = [];
+  for (const e of hendelser) {
+    if (!e.rrule) { ut.push(e); continue; }
+    const r = Object.fromEntries(e.rrule.split(';').map(x => x.split('=')));
+    const frek = r.FREQ, steg = Math.max(1, +r.INTERVAL || 1), maks = r.COUNT ? +r.COUNT : Infinity;
+    const until = r.UNTIL ? (icsTid('UNTIL', r.UNTIL) || {}).start : null;
+    if (frek !== 'DAILY' && frek !== 'WEEKLY') { ut.push(e); continue; }
+    const t0 = naiv(e.start), varighet = e.slutt ? naiv(e.slutt) - t0 : 0, dagMs = 864e5;
+    const dager = frek === 'WEEKLY' && r.BYDAY ? r.BYDAY.split(',').map(d => UKEDAG[d.replace(/^[+-]?\d+/, '')]).filter(d => d != null) : null;
+    const unntak = new Set(e.unntak || []), slutt = Math.min(naiv(til + 'T23:59'), until ? naiv(until) : Infinity);
+    let n = 0;
+    const leggTil = t => {
+      const s = tilStr(t); n++;
+      if (s.slice(0, 10) >= fra && !unntak.has(s) && !erstattet.has(e.uid + '|' + s)) ut.push(Object.assign({}, e, { start: s, slutt: varighet ? tilStr(t + varighet) : undefined, rrule: undefined, unntak: undefined }));
+    };
+    if (frek === 'DAILY') { for (let t = t0; t <= slutt && n < maks && n < 3000; t += steg * dagMs) leggTil(t); }
+    else {
+      const ukestart = Math.floor(t0 / dagMs) * dagMs - ((new Date(t0).getUTCDay() + 6) % 7) * dagMs; // midnatt mandag i første uke
+      const valg = (dager || [new Date(t0).getUTCDay()]).map(d => (d + 6) % 7).sort((a, b) => a - b);
+      for (let u = ukestart, g = 0; u <= slutt && n < maks && g < 600; u += 7 * steg * dagMs, g++)
+        for (const d of valg) { const t = u + d * dagMs + (t0 - Math.floor(t0 / dagMs) * dagMs); if (t >= t0 && t <= slutt && n < maks) leggTil(t); }
+    }
   }
   return ut.sort((a, b) => a.start.localeCompare(b.start));
 }
@@ -199,8 +234,12 @@ async function kalender(req, env, fetchFn) {
     if (!/BEGIN:VCALENDAR/.test(tekst)) throw new Error('lenken ga ikke en kalender (iCal). Sjekk at du kopierte kalenderlenken.');
     const fra = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), til = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
     const alle = lesIcs(tekst), navn = avIcs((/X-WR-CALNAME:(.*)/.exec(tekst) || [])[1] || '');
-    const okter = alle.filter(e => e.start.slice(0, 10) >= fra && e.start.slice(0, 10) <= til).slice(0, 300);
-    const data = { ok: true, hentet: Date.now(), navn, totalt: alle.length, gjentar: alle.some(e => e.gjentar), okter };
+    const okter = utvidIcs(alle, fra, til).filter(e => e.start.slice(0, 10) >= fra && e.start.slice(0, 10) <= til).slice(0, 300)
+      .map(({ start, slutt, heldag, tittel, sted, info }) => ({ start, slutt, heldag, tittel, sted, info }));
+    // oversikt uten innhold – brukes til å forklare «0 økter»
+    const datoer = alle.map(e => e.start.slice(0, 10)).sort();
+    const data = { ok: true, hentet: Date.now(), navn, totalt: (tekst.match(/BEGIN:VEVENT/g) || []).length, lest: alle.length, faste: alle.filter(e => e.rrule).length,
+      forste: datoer[0] || null, siste: datoer[datoer.length - 1] || null, gjentar: false, okter };
     if (env.DB) await env.DB.put(nokkel, JSON.stringify(data), { expirationTtl: 7 * 864e2 });
     return json(req, data);
   } catch (e) {

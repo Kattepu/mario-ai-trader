@@ -1,6 +1,6 @@
 // Tester for WHOOP-koblingen – kjør med: cd whoop && npm test (bruker falsk WHOOP, ingen ekte nøkler)
 import assert from 'node:assert/strict';
-import { handle, forenkle, lokalDato, lesIcs, lesLagkamper, lesKamprapport, spillerStat, kalenderUrl } from '../src/index.js';
+import { handle, forenkle, lokalDato, lesIcs, lesLagkamper, lesKamprapport, spillerStat, kalenderUrl, utvidIcs } from '../src/index.js';
 
 let pass = 0;
 const test = async (n, fn) => { await fn(); pass++; console.log('  ✓ ' + n); };
@@ -203,5 +203,18 @@ await test('Treningskalender (XPS): henter økter med start/slutt, avviser ikke-
   assert.equal((await post({ url: 'https://xps.eksempel.com/feil' })).status, 502);
   assert.equal((await post({ url: 'http://localhost/x' })).status, 400);
   assert.ok(![...e.DB.m.keys()].some(k => k.includes('hemmelig')));
+});
+await test('Treningskalender: faste økter (RRULE) utvides, med unntak, avlysning og flyttet økt', async () => {
+  const ics = ['BEGIN:VCALENDAR',
+    'BEGIN:VEVENT', 'UID:a', 'DTSTART;TZID=Europe/Oslo:20270104T170000', 'DTEND;TZID=Europe/Oslo:20270104T183000', 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270131T230000Z', 'EXDATE;TZID=Europe/Oslo:20270111T170000', 'SUMMARY:Lagtrening', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:a', 'RECURRENCE-ID;TZID=Europe/Oslo:20270113T170000', 'DTSTART;TZID=Europe/Oslo:20270113T190000', 'SUMMARY:Lagtrening (flyttet)', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:b', 'DTSTART;VALUE=DATE:20270108', 'RRULE:FREQ=DAILY;COUNT=2', 'SUMMARY:Samling', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:c', 'DTSTART:20270105T100000Z', 'STATUS:CANCELLED', 'SUMMARY:Avlyst', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const u = utvidIcs(lesIcs(ics), '2027-01-01', '2027-02-28');
+  const lag = u.filter(e => e.tittel.startsWith('Lagtrening')).map(e => e.start);
+  assert.deepEqual(lag, ['2027-01-04T17:00', '2027-01-06T17:00', '2027-01-13T19:00', '2027-01-18T17:00', '2027-01-20T17:00', '2027-01-25T17:00', '2027-01-27T17:00']);
+  assert.equal(u.find(e => e.start === '2027-01-04T17:00').slutt, '2027-01-04T18:30');
+  assert.deepEqual(u.filter(e => e.tittel === 'Samling').map(e => e.start.slice(0, 10)), ['2027-01-08', '2027-01-09']);
+  assert.ok(!u.some(e => e.tittel === 'Avlyst'));
 });
 console.log(`\n${pass} tester bestått – alt OK`);
