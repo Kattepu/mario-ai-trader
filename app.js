@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f3.2';
+  const VER = 'f3.3';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -190,10 +190,11 @@
     ['vegg1min', 'Veggpasninger på 1 min', 'høy', '🧱'], ['planke', 'Planke (sek)', 'høy', '🧱'],
   ];
   const MALTIDER = [['frokost', 'Frokost', 'Første drivstoff før økt'], ['lunsj', 'Lunsj', ''], ['mellom', 'Mellommåltid', 'Frukt, yoghurt, brødskive'],
-    ['for', 'Før trening', '1–2 t før'], ['etter', 'Etter trening', 'Innen 1 time'], ['middag', 'Middag', 'Protein + karbo + grønt']];
+    ['for', 'Før trening', '1–2 t før'], ['etter', 'Etter trening', 'Innen 1 time'], ['middag', 'Middag', 'Protein + karbo + grønt'],
+    ['kveld', 'Kveldsmat', 'Protein før søvn – skyr, kesam, brødskive']];
   // Vanlig norsk ukeskost per porsjon: [navn, protein g, ikon, karbo g, kcal] – omtrentlige verdier (Matvaretabellen-nivå)
   const MAT_KAT = {
-    'Frokost & pålegg': [['Egg', 6, '🥚', 0, 80], ['Havregryn 1 dl', 5, '🥣', 21, 130], ['Brødskive m/ makrell i tomat', 9, '🐟', 15, 170], ['Brødskive m/ leverpostei', 6, '🥪', 16, 150],
+    'Frokost & kveldsmat': [['Egg', 6, '🥚', 0, 80], ['Havregryn 1 dl', 5, '🥣', 21, 130], ['Brødskive m/ makrell i tomat', 9, '🐟', 15, 170], ['Brødskive m/ leverpostei', 6, '🥪', 16, 150],
       ['Brødskive m/ gulost', 8, '🧀', 15, 160], ['Brødskive m/ skinke/kalkun', 8, '🥪', 15, 120], ['Brødskive m/ egg', 10, '🍳', 15, 175], ['Brødskive m/ brunost', 5, '🧀', 18, 150],
       ['Brødskive m/ peanøttsmør', 8, '🥜', 17, 190], ['Brødskive m/ syltetøy', 4, '🍓', 25, 130], ['Knekkebrød m/ pålegg 2 stk', 5, '🍘', 14, 110], ['Naturell yoghurt 2 dl', 7, '🍶', 8, 130],
       ['Gresk yoghurt 2 dl', 14, '🍶', 8, 230], ['Skyr (beger)', 17, '🥣', 10, 120], ['Kesam 1 dl', 11, '🥣', 4, 70], ['Cottage cheese ½ boks', 13, '🥣', 2, 95],
@@ -216,7 +217,7 @@
     return Math.round((10 * kg + 6.25 * cm - 5 * a + 5) * (AKT[dagType()] || 1.8) / 50) * 50;
   }
   const karboMal = () => { const [a, b] = DAG[dagType()][1]; return [Math.round(a * vekt() / 10) * 10, Math.round(b * vekt() / 10) * 10]; };
-  let matKat = 'Frokost & pålegg';
+  let matKat = 'Frokost & kveldsmat';
   const matListe = () => matKat === 'Mine' ? (D.egenMat || []) : MAT_KAT[matKat];
 
   // ---------- I DAG ----------
