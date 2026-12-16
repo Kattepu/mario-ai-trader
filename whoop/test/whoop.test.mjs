@@ -295,4 +295,63 @@ await test('Coach: feil kamp-ID gir feil til Claude, og grense per dag', async (
   assert.equal(r.status, 429);
   await handle(coachReq({ nullstill: true }), e, {}); assert.equal(await e.DB.get('coach:' + SID), null);
 });
+
+// ---------- videoroboten ----------
+const vReq = (p, body, sid = SID) => req(p, body === undefined ? { headers: { Origin: 'https://kattepu.github.io', Authorization: 'Bearer ' + sid } }
+  : { method: 'POST', headers: { Origin: 'https://kattepu.github.io', Authorization: 'Bearer ' + sid }, body: JSON.stringify(body) });
+await test('Video: start legger jobben i kø, og lenken vises aldri i appen', async () => {
+  const e = env();
+  let r = await handle(vReq('/video/start', { url: 'https://x.no/v.mp4' }), e, {});
+  assert.equal(r.status, 401);
+  await e.DB.put('sess:' + SID, JSON.stringify({ access: 'a' }));
+  r = await handle(vReq('/video/start', { url: 'http://x.no/v.mp4' }), e, {}); assert.equal(r.status, 400);
+  r = await handle(vReq('/video/start', { url: 'javascript:alert(1)' }), e, {}); assert.equal(r.status, 400);
+  r = await handle(vReq('/video/start', { url: 'https://x.no/hemmelig.mp4', kamp: { fiksKamp: '8987709', dato: '2026-09-01', mot: 'Bodø', hb: 'H', min: 90, start: true, x: 'y' }, fiksId: '3825686' }), e, {});
+  const d = await r.json();
+  assert.equal(r.status, 200); assert.equal(d.jobb.status, 'kø'); assert.equal(d.jobb.url, undefined); assert.equal(d.jobb.eier, undefined);
+  assert.equal(d.jobb.kamp.x, undefined); assert.equal(d.jobb.kamp.fiksKamp, '8987709');
+  assert.ok(await e.DB.get('video:ko:' + d.jobb.id));
+  const lagret = await e.DB.get('video:jobb:' + d.jobb.id, 'json');
+  assert.equal(lagret.url, 'https://x.no/hemmelig.mp4'); assert.equal(lagret.fiksId, '3825686');
+  const liste = await (await handle(vReq('/video/liste'), e, {})).json();
+  assert.equal(liste.jobber.length, 1); assert.ok(!JSON.stringify(liste).includes('hemmelig'));
+  const jobb = await (await handle(vReq('/video/jobb?id=' + d.jobb.id), e, {})).json();
+  assert.ok(!JSON.stringify(jobb).includes('hemmelig'));
+  // grenser: maks 3 aktive
+  await handle(vReq('/video/start', { url: 'https://x.no/2' }), e, {});
+  await handle(vReq('/video/start', { url: 'https://x.no/3' }), e, {});
+  r = await handle(vReq('/video/start', { url: 'https://x.no/4' }), e, {}); assert.equal(r.status, 429);
+});
+await test('Video: andre kan ikke se jobben din', async () => {
+  const e = env(), ANNEN = 'y'.repeat(43);
+  await e.DB.put('sess:' + SID, '{}'); await e.DB.put('sess:' + ANNEN, '{}');
+  const d = await (await handle(vReq('/video/start', { url: 'https://x.no/v' }), e, {})).json();
+  assert.equal((await handle(vReq('/video/jobb?id=' + d.jobb.id, undefined, ANNEN), e, {})).status, 404);
+  assert.equal((await handle(vReq('/video/slett', { id: d.jobb.id }, ANNEN), e, {})).status, 404);
+  assert.equal((await handle(vReq('/video/bilde?id=' + d.jobb.id + '&navn=valg0', undefined, ANNEN), e, {})).status, 404);
+  assert.equal((await handle(vReq('/video/bilde?id=' + d.jobb.id + '&navn=../x'), e, {})).status, 404);
+});
+await test('Video: velg deg selv → analysen legges i kø, bilder og sletting', async () => {
+  const e = env();
+  await e.DB.put('sess:' + SID, '{}');
+  const { jobb } = await (await handle(vReq('/video/start', { url: 'https://x.no/v' }), e, {})).json();
+  await e.DB.delete('video:ko:' + jobb.id);  // roboten har tatt jobben
+  let r = await handle(vReq('/video/valg', { id: jobb.id, valg: [{ bilde: 'valg0', boks: 1 }] }), e, {});
+  assert.equal(r.status, 409);
+  const j = await e.DB.get('video:jobb:' + jobb.id, 'json');
+  Object.assign(j, { status: 'velg', valgBilder: [{ navn: 'valg0', t: 10, bokser: [[0, 0, .1, .2], [.5, .5, .6, .7]] }, { navn: 'valg1', t: 20, bokser: [] }] });
+  await e.DB.put('video:jobb:' + jobb.id, JSON.stringify(j));
+  await e.DB.put(`video:bilde:${jobb.id}:valg0`, 'JPEGDATA');
+  const b = await handle(vReq(`/video/bilde?id=${jobb.id}&navn=valg0`), e, {});
+  assert.equal(b.headers.get('Content-Type'), 'image/jpeg'); assert.equal(await b.text(), 'JPEGDATA');
+  r = await handle(vReq('/video/valg', { id: jobb.id, valg: [{ bilde: 'valg1', boks: null }] }), e, {}); assert.equal(r.status, 400);
+  r = await handle(vReq('/video/valg', { id: jobb.id, valg: [{ bilde: 'valg0', boks: 7 }] }), e, {}); assert.equal(r.status, 400);
+  r = await handle(vReq('/video/valg', { id: jobb.id, valg: [{ bilde: 'valg0', boks: 1 }, { bilde: 'valg1', boks: null }, { bilde: 'finnesikke', boks: 0 }] }), e, {});
+  const d = await r.json();
+  assert.equal(d.jobb.fase, 'analyse'); assert.equal(d.jobb.status, 'kø'); assert.equal(d.jobb.valg.length, 2);
+  assert.ok(await e.DB.get('video:ko:' + jobb.id));
+  await handle(vReq('/video/slett', { id: jobb.id }), e, {});
+  assert.equal(await e.DB.get('video:jobb:' + jobb.id), null); assert.equal(await e.DB.get(`video:bilde:${jobb.id}:valg0`), null);
+  assert.equal((await (await handle(vReq('/video/liste'), e, {})).json()).jobber.length, 0);
+});
 console.log(`\n${pass} tester bestått – alt OK`);

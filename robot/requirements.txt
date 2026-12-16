@@ -1,0 +1,8 @@
+# Videoroboten – installeres i skyen av .github/workflows/video.yml (torch for CPU kommer fra download.pytorch.org)
+ultralytics==8.4.242
+lap>=0.5.12
+opencv-python-headless
+imageio-ffmpeg
+yt-dlp
+anthropic==2.22.0
+numpy

@@ -1,0 +1,39 @@
+# Videoroboten: ser etter nye videoanalyser hvert 10. minutt og kjører dem.
+# Repoet er offentlig, så loggen er offentlig: roboten skriver bare ut hvilket steg den er på –
+# aldri lenker, bilder eller resultater (de ligger i serverens lagring).
+name: videorobot
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: video
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  robot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Noe i køen?
+        id: ko
+        run: python3 robot/kv.py
+      - uses: actions/setup-python@v5
+        if: steps.ko.outputs.jobb != ''
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: robot/requirements.txt }
+      - name: Installer roboten
+        if: steps.ko.outputs.jobb != ''
+        run: |
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch torchvision
+          pip install -q -r robot/requirements.txt
+      - name: Analyser
+        if: steps.ko.outputs.jobb != ''
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          JOBB: ${{ steps.ko.outputs.jobb }}
+        run: python robot/robot.py "$JOBB"

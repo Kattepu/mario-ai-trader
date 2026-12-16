@@ -13,6 +13,7 @@
  *   GET  /kamper    lagets terminliste fra fotball.no (offentlig kalender, FOTBALL_ICS)
  *   GET  /lagkamper alle lagets kamper med resultat (fotball.no, FOTBALL_LAG)
  *   GET  /kamprapport?id=…  tropp og hendelser (mål, kort, bytter) for én kamp
+ *   /video/…        videoroboten: start, liste, jobb, valg, bilde, slett (se video.js)
  *   POST /kalender  { url } – din egen treningskalender (f.eks. XPS Network) som iCal-lenke → økter
  */
 const WHOOP = 'https://api.prod.whoop.com';
@@ -46,6 +47,7 @@ a.b{display:block;margin-top:16px;padding:14px;border-radius:14px;background:#22
 }
 
 import { coach } from './coach.js';
+import { video } from './video.js';
 
 // ---------- WHOOP-kall ----------
 async function tokenKall(env, params, fetchFn) {
@@ -440,6 +442,13 @@ export async function handle(req, env, deps = {}) {
       <a class="b" href="${esc(tilbake)}">Tilbake til Mario Fotball</a>
       <p style="margin-top:20px">Hvis appen ikke henter dataene selv, skriv denne koden under Profil → WHOOP:</p><div class="kode">${k}</div>
       <script>setTimeout(function(){location.href=${JSON.stringify(tilbake)}},1200)</script>`);
+  }
+
+  if (path.startsWith('/video/')) {
+    const vsid = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!/^[A-Za-z0-9_-]{40,}$/.test(vsid)) return json(req, { feil: 'Ikke koblet til.' }, 401);
+    const vbody = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    return video(path, req, vbody, env, vsid, Object.assign((d, st) => json(req, d, st), { cors: cors(req) }));
   }
 
   if (req.method !== 'POST') return json(req, { feil: 'Ikke funnet.' }, 404);
