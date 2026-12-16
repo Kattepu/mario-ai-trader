@@ -291,13 +291,13 @@ export async function handle(req, env, deps = {}) {
   if (req.method === 'GET' && path === '/kamper') return kamper(req, env, fetchFn);
   if (req.method === 'GET' && path === '/lagkamper') {
     const lagId = String(env.FOTBALL_LAG || ''); if (!/^\d{3,9}$/.test(lagId)) return json(req, { ok: false, feil: 'Laget er ikke satt opp.' }, 503);
-    const d = await hentFotball(env, 'lagkamper:' + lagId, `${FB}/fotballdata/lag/kamper/?fiksId=${lagId}`, () => 3 * 36e5, h => ({ lagId, kamper: lesLagkamper(h) }), fetchFn);
+    const d = await hentFotball(env, 'lagkamper:v2:' + lagId, `${FB}/fotballdata/lag/kamper/?fiksId=${lagId}`, () => 3 * 36e5, h => ({ lagId, kamper: lesLagkamper(h) }), fetchFn);
     return json(req, d, d.ok ? 200 : 502);
   }
   if (req.method === 'GET' && path === '/kamprapport') {
     const id = url.searchParams.get('id') || ''; if (!/^\d{5,10}$/.test(id)) return json(req, { ok: false, feil: 'Ugyldig kamp.' }, 400);
     // ferdigspilte kamper endrer seg sjelden: cache 3 dager, ellers 30 min
-    const d = await hentFotball(env, 'rapport:' + id, `${FB}/fotballdata/kamp/?fiksId=${id}`, c => c.res ? 3 * 864e5 : 30 * 6e4, h => Object.assign({ id }, lesKamprapport(h)), fetchFn);
+    const d = await hentFotball(env, 'rapport:v2:' + id, `${FB}/fotballdata/kamp/?fiksId=${id}`, c => c.res ? 3 * 864e5 : 30 * 6e4, h => Object.assign({ id }, lesKamprapport(h)), fetchFn);
     const pid = url.searchParams.get('spiller');
     if (d.ok && pid && /^\d{3,10}$/.test(pid)) d.meg = spillerStat(d, pid);
     return json(req, d, d.ok ? 200 : 502);
