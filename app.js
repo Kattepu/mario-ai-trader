@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f3.1';
+  const VER = 'f3.2';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -35,6 +35,8 @@
   if (!Array.isArray(D.kamper)) D.kamper = [];
   if (!Array.isArray(D.whoopSkip)) D.whoopSkip = [];
   if (!Array.isArray(D.mfSjekket)) D.mfSjekket = [];
+  // Mario oppga selv sesongen 2026: 1 assist i serien og 1 i NM (fotball.no registrerer ikke assist)
+  if (!D.assist) D.assist = { 2026: { serie: 1, nm: 1 } };
   if (!D.tilsk) D.tilsk = { omega3: true, magnesium: true, kreatin: true, vitd: true };
   const day = (k = today()) => (D.dager[k] = D.dager[k] || {});
   const peek = k => D.dager[k] || {};
@@ -450,6 +452,7 @@
         nye++;
       }
       if (full) D.mf.sjekkV = 3;
+      try { if (!D.mf.profilStat || D.mf.profilStat.id !== pid || Date.now() - (D.mf.profilStat.hentet || 0) > 6 * 36e5 || manuell) { const ps = await mfGet('/spiller?id=' + pid); if (ps && ps.rader) D.mf.profilStat = { id: pid, rader: ps.rader, hentet: Date.now() }; } } catch { /* sjekken er bare en ekstra kontroll */ }
       if (rettet) toast(`✓ ${rettet} ${rettet === 1 ? 'kamp' : 'kamper'} rettet etter fotball.no`);
       D.mf.hentet = Date.now(); D.mf.feil = ''; save();
       if (nye) { toast(`⚽ ${nye} ${nye === 1 ? 'kamp' : 'kamper'} hentet fra fotball.no`); renderAll(); } else if (manuell) toast('Kampene er oppdatert ✓');
@@ -730,7 +733,16 @@
   // ---------- KAMPLOGG ----------
   const karKl = k => !k ? 'k0' : k >= 8 ? 'k8' : k >= 7 ? 'k7' : k >= 6 ? 'k6' : 'k5';
   const resKl = r => { const m = /^(\d+)\s*[-–]\s*(\d+)$/.exec(r || ''); return !m ? '' : +m[1] > +m[2] ? 'v' : +m[1] < +m[2] ? 't' : 'u'; };
-  function sesongKamper() { const y = new Date().getMonth() < 2 ? new Date().getFullYear() - 1 : new Date().getFullYear(); return D.kamper.filter(k => k.dato.slice(0, 4) === String(y)); }
+  // Sesongen følger fotball.no: kampene i lagets kampliste (NM-kvalik kan spilles året før), pluss egne kamper fra samme år
+  const sesongAar = () => { const ds = ((D.mf && D.mf.kamper) || []).map(k => k.dato).sort(); return ds.length ? +ds[ds.length - 1].slice(0, 4) : new Date().getMonth() < 2 ? new Date().getFullYear() - 1 : new Date().getFullYear(); };
+  function sesongKamper() {
+    const y = String(sesongAar()), ids = new Set(((D.mf && D.mf.kamper) || []).map(k => k.id));
+    return D.kamper.filter(k => k.fiksKamp && ids.size ? ids.has(k.fiksKamp) : k.dato.slice(0, 4) === y);
+  }
+  const konk = k => /\bNM\b|cup/i.test(k.turnering || '') ? 'nm' : /trening|privat/i.test(k.turnering || '') ? 'privat' : k.fiksKamp ? 'serie' : 'annen';
+  const KONK = { serie: 'Serie', nm: 'NM', privat: 'Treningskamp', annen: 'Andre' };
+  // assist registreres ikke av fotball.no: du kan legge dem inn per kamp, eller som et tall for hele sesongen
+  const assistFor = (ks, kk, y) => Math.max(ks.reduce((a, k) => a + (+k.ass || 0), 0), (((D.assist || {})[y] || {})[kk]) || 0);
   // ---------- KAMPER-fanen: kamplogg, terminliste og resultater ----------
   function renderKamper() {
     renderKamplogg();
@@ -749,12 +761,29 @@
       : '<p class="small muted">Koble til MinFotball under Profil for å se resultatene her.</p>';
   }
   function renderKamplogg() {
-    let ks = sesongKamper(), lbl = 'Sesong ' + (ks[0] ? ks[0].dato.slice(0, 4) : new Date().getFullYear());
+    let ks = sesongKamper(), lbl = 'Sesong ' + sesongAar();
     if (!ks.length && D.kamper.length) { ks = D.kamper; lbl = 'Alle kamper'; }
-    const sum = f => ks.reduce((a, k) => a + (+k[f] || 0), 0), min = sum('min'), mal = sum('mal'), ass = sum('ass');
+    const y = String(sesongAar()), grupper = {};
+    ks.forEach(k => (grupper[konk(k)] = grupper[konk(k)] || []).push(k));
+    const sumF = (l, f) => l.reduce((a, k) => a + (+k[f] || 0), 0);
+    const rader = ['serie', 'nm', 'privat', 'annen'].filter(g => grupper[g] || (((D.assist || {})[y] || {})[g])).map(g => { const l = grupper[g] || [];
+      return { g, n: l.length, min: sumF(l, 'min'), mal: sumF(l, 'mal'), ass: assistFor(l, g, y), kort: sumF(l, 'gule') + sumF(l, 'rode') }; });
+    const sum = f => ks.reduce((a, k) => a + (+k[f] || 0), 0), min = sum('min'), mal = sum('mal'), ass = rader.reduce((a, r) => a + r.ass, 0);
     const kar = ks.filter(k => k.kar), snitt = kar.length ? kar.reduce((a, k) => a + k.kar, 0) / kar.length : null;
     $('kl-pill').textContent = lbl;
     $('kl-stat').innerHTML = [['Kamper', ks.length], ['Min', nb(min)], ['Mål', mal], ['Assist', ass], ['Snitt', snitt ? nb(snitt, 1) : '–']].map(x => `<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+    $('kl-tabell').hidden = !rader.length;
+    $('kl-tabell').innerHTML = rader.length ? '<div class="kr"><span></span><span>Kamper</span><span>Min</span><span>Mål</span><span>Assist</span><span>Kort</span></div>'
+      + rader.map(r => `<div class="kr"><span>${KONK[r.g]}</span><span>${r.n}</span><span>${nb(r.min)}</span><span>${r.mal}</span><span><button class="ass" data-ass="${r.g}" aria-label="Endre assist i ${KONK[r.g]}">${r.ass}</button></span><span>${r.kort}</span></div>`).join('')
+      + (rader.length > 1 ? `<div class="kr tot"><span>Totalt</span><span>${ks.length}</span><span>${nb(min)}</span><span>${mal}</span><span>${ass}</span><span>${sum('gule') + sum('rode')}</span></div>` : '') : '';
+    // sjekk mot den offisielle statistikken på fotball.no-profilen
+    const pr = D.mf && D.mf.profilStat, rad = pr && (pr.rader || []).find(r => String(r.sesong) === y && r.lagId === D.mf.lagId);
+    if (rad) {
+      const fk = ks.filter(k => k.fiksKamp), app = { kamper: fk.length, mal: fk.reduce((a, k) => a + (k.nffMal != null ? k.nffMal : +k.mal || 0), 0), gule: sumF(fk, 'gule') };
+      const ok = app.kamper === rad.kamper && app.mal === rad.mal && app.gule === rad.gule;
+      $('kl-nff').innerHTML = ok ? `<span class="ok">✓ Stemmer med fotball.no-profilen din:</span> <span class="muted">${rad.kamper} kamper · ${rad.mal} mål · ${rad.gule} gule kort (${y}). Assist registreres ikke av fotball.no – de legger du inn selv.</span>`
+        : `<span class="av">⚠️ Fotball.no-profilen har ${rad.kamper} kamper, ${rad.mal} mål og ${rad.gule} gule kort, appen har ${app.kamper}, ${app.mal} og ${app.gule}.</span> <span class="muted">Trykk «Hent kamper nå» under Profil.</span>`;
+    } else $('kl-nff').innerHTML = '';
     const p90 = min >= 90 ? (mal + ass) / min * 90 : null;
     $('kl-snitt').innerHTML = ks.length ? (p90 == null ? 'Målpoeng per 90 min vises når du har spilt minst 90 minutter.' : `Målpoeng (mål + assist) per 90 min: <b>${nb(p90, 2)}</b>${p90 >= .5 ? ' – veldig bra for en ving 🔥' : p90 >= .3 ? ' – godt nivå' : ' – mål: 0,3+ per 90'}.`) : 'Logg kampene dine etter hver kamp – karakteren finner du i FotMob eller SofaScore.';
     const liste = D.kamper.slice().sort((a, b) => b.dato.localeCompare(a.dato) || b.id - a.id).slice(0, 20);
@@ -784,6 +813,13 @@
     renderTrening(); renderIdag(); renderKost();
     if (k.mal || k.ass) confetti();
     toast(k.mal ? `⚽ ${k.mal} mål! Kamp lagret ✓` : k.ass ? `🅰️ Assist! Kamp lagret ✓` : 'Kamp lagret ✓');
+  });
+  $('kl-tabell').addEventListener('click', e => {
+    const b = e.target.closest('[data-ass]'); if (!b) return;
+    const g = b.dataset.ass, y = String(sesongAar()), naa = ((D.assist || {})[y] || {})[g] || 0;
+    const v = prompt(`Assist i ${KONK[g]} ${y} (hele sesongen):`, String(Math.max(naa, +b.textContent || 0)));
+    if (v == null || !v.trim()) return; const n = parseInt(v, 10); if (!isFinite(n) || n < 0 || n > 60) return;
+    D.assist = D.assist || {}; D.assist[y] = Object.assign({}, D.assist[y], { [g]: n }); save(); renderKamplogg(); toast(`🅰️ ${n} assist i ${KONK[g]} lagret`);
   });
   $('kl-liste').addEventListener('click', e => {
     const r = e.target.closest('[data-kred]');

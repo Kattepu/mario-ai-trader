@@ -280,3 +280,12 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 @keyframes vkPuls { 50% { transform: scale(1.15); opacity: .6; } }
 @keyframes vkBlink { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .velkommen *, .velkommen { animation: none !important; transition: none !important; } }
+
+/* sesongtabell: serie / NM / totalt */
+.ktab { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.ktab .kr { display: grid; grid-template-columns: 1.5fr repeat(5, 1fr); align-items: center; padding: 9px 10px; border-top: 1px solid var(--line); font-size: 14px; text-align: center; }
+.ktab .kr:first-child { border-top: 0; background: #0f1716; font-size: 11px; color: var(--mu); text-transform: uppercase; letter-spacing: .3px; padding: 7px 10px; }
+.ktab .kr > :first-child { text-align: left; font-weight: 700; }
+.ktab .kr.tot { background: rgba(34,197,94,.08); font-weight: 800; }
+.ktab button.ass { background: none; border: 0; color: var(--gold); font: inherit; font-weight: 800; padding: 2px 6px; border-radius: 8px; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+#kl-nff .ok { color: var(--gr); } #kl-nff .av { color: var(--ye); }

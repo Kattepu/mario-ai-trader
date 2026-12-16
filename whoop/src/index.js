@@ -324,6 +324,21 @@ export function lesKamprapport(html) {
   return { tittel, res: res ? [+res[1], +res[2]] : null, hjemme: lag('home'), borte: lag('away'), hendelser };
 }
 
+// Sesongstatistikken på spillerprofilen (offisielle tall: kamper, mål og kort per lag og sesong)
+export function lesSpillerprofil(html) {
+  html = String(html).replace(/\s+/g, ' ');
+  const a = html.indexOf('Sesongstatistikk'); if (a < 0) return { rader: [] };
+  const b = html.indexOf('</table>', a), del = html.slice(a, b < 0 ? undefined : b);
+  const navn = avHtml((/<title>([^<]*)/.exec(html) || [])[1] || '').replace(/ - (Profil|Statistikk).*$/, '').trim();
+  const tall = t => { const n = parseInt(t, 10); return isFinite(n) ? n : 0; };
+  const rader = del.split(/<tr>/).slice(1).map(r => {
+    const td = [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => avHtml(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim());
+    if (td.length < 8 || !/^\d{4}$/.test(td[0])) return null;
+    return { sesong: +td[0], lag: td[1], kategori: td[2], lagId: (/data-team-id="(\d+)"/.exec(r) || [])[1] || null, kamper: tall(td[3]), mal: tall(td[4]), gule: tall(td[6]), rode: tall(td[7]) };
+  }).filter(Boolean);
+  return { navn, rader };
+}
+
 // Spilletid, mål og kort for én spiller i en kamprapport
 export function spillerStat(r, pid, lengde) {
   if (!r || !pid) return null;
@@ -373,6 +388,11 @@ export async function handle(req, env, deps = {}) {
   if (req.method === 'GET' && path === '/lagkamper') {
     const lagId = String(env.FOTBALL_LAG || ''); if (!/^\d{3,9}$/.test(lagId)) return json(req, { ok: false, feil: 'Laget er ikke satt opp.' }, 503);
     const d = await hentFotball(env, 'lagkamper:v2:' + lagId, `${FB}/fotballdata/lag/kamper/?fiksId=${lagId}`, () => 3 * 36e5, h => ({ lagId, kamper: lesLagkamper(h) }), fetchFn);
+    return json(req, d, d.ok ? 200 : 502);
+  }
+  if (req.method === 'GET' && path === '/spiller') {
+    const id = url.searchParams.get('id') || ''; if (!/^\d{3,10}$/.test(id)) return json(req, { ok: false, feil: 'Ugyldig spiller.' }, 400);
+    const d = await hentFotball(env, 'spiller:v1:' + id, `${FB}/fotballdata/person/profil/?fiksId=${id}`, () => 6 * 36e5, h => Object.assign({ id }, lesSpillerprofil(h)), fetchFn);
     return json(req, d, d.ok ? 200 : 502);
   }
   if (req.method === 'GET' && path === '/kamprapport') {

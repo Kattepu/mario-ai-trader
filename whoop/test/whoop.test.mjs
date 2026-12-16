@@ -1,6 +1,6 @@
 // Tester for WHOOP-koblingen – kjør med: cd whoop && npm test (bruker falsk WHOOP, ingen ekte nøkler)
 import assert from 'node:assert/strict';
-import { handle, forenkle, lokalDato, lesIcs, lesLagkamper, lesKamprapport, spillerStat, kalenderUrl, utvidIcs } from '../src/index.js';
+import { handle, forenkle, lokalDato, lesIcs, lesLagkamper, lesKamprapport, spillerStat, lesSpillerprofil, kalenderUrl, utvidIcs } from '../src/index.js';
 
 let pass = 0;
 const test = async (n, fn) => { await fn(); pass++; console.log('  ✓ ' + n); };
@@ -195,6 +195,16 @@ await test('fotball.no: /lagkamper og /kamprapport henter bare fra fotball.no og
   await handle(req('/kamprapport?id=9000001'), e, { fetch: f }); await handle(req('/lagkamper'), e, { fetch: f });
   assert.equal(kall.length, 2);
   assert.equal((await handle(req('/kamprapport?id=../x'), e, { fetch: f })).status, 400);
+});
+await test('fotball.no: spillerprofilen gir offisiell sesongstatistikk', async () => {
+  const P = `<title>Mario Testesen - Profil - Norges Fotballforbund</title><h3 class="a_dsSectionHeading"><div class="sectionHeadingContent">Sesongstatistikk</div></h3><table data-colspan="8"> <thead> <tr> <th>Sesong</th> <th>Lag</th> </tr> </thead> <tr> <td>2026</td> <td>Rana FK</td> <td>Topp</td> <td> <a href="#" data-fiksid="111" data-season-id="110" data-stat-type="any" data-team-id="206540">28</a> </td> <td> <a href="#" data-stat-type="goal" data-team-id="206540">4</a> </td> <td>0.14</td> <td> 1 </td> <td> 0 </td> </tr><tr> <td>2026</td> <td>Rana FK </td> <td>Ungdom 19 &#xE5;r</td> <td> <a href="#" data-fiksid="111" data-season-id="110" data-stat-type="any" data-team-id="207373">2</a> </td> <td> <a href="#" data-stat-type="goal" data-team-id="207373">2</a> </td> <td>0.14</td> <td> 1 </td> <td> 0 </td> </tr><tr> <td>2025</td> <td>Rana FK 2</td> <td>Voksen</td> <td> <a href="#" data-fiksid="111" data-season-id="110" data-stat-type="any" data-team-id="206541">5</a> </td> <td> <a href="#" data-stat-type="goal" data-team-id="206541">2</a> </td> <td>0.14</td> <td> 1 </td> <td> 0 </td> </tr> </table>`;
+  const p = lesSpillerprofil(P);
+  assert.equal(p.navn, 'Mario Testesen'); assert.equal(p.rader.length, 3);
+  assert.deepEqual(p.rader[0], { sesong: 2026, lag: 'Rana FK', kategori: 'Topp', lagId: '206540', kamper: 28, mal: 4, gule: 1, rode: 0 });
+  assert.equal(p.rader[1].kategori, 'Ungdom 19 år');
+  const e = env(); const r = await (await handle(req('/spiller?id=3825686'), e, { fetch: async u => { assert.match(u, /^https:\/\/www\.fotball\.no\/fotballdata\/person\/profil\/\?fiksId=3825686$/); return new Response(P); } })).json();
+  assert.equal(r.rader[0].mal, 4);
+  assert.equal((await handle(req('/spiller?id=abc'), e, {})).status, 400);
 });
 await test('Treningskalender (XPS): bare gyldige, offentlige lenker godtas', async () => {
   assert.equal(kalenderUrl('webcal://cal.eksempel.no/feed/abc.ics'), 'https://cal.eksempel.no/feed/abc.ics');
