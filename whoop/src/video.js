@@ -37,7 +37,20 @@ function rensKamp(k) {
   };
 }
 
-export async function video(path, req, body, env, sid, svar) {
+// Starter roboten med en gang (GitHubs klokkestyrte kjøring er treg og upålitelig).
+// Krever GH_ROBOT_TOKEN: en GitHub-nøkkel som bare kan starte jobber i dette repoet.
+export async function startRobot(env, fetchFn = fetch) {
+  if (!env.GH_ROBOT_TOKEN) return false;
+  try {
+    const r = await fetchFn('https://api.github.com/repos/Kattepu/mario-ai-trader/actions/workflows/video.yml/dispatches', {
+      method: 'POST', body: JSON.stringify({ ref: 'main' }),
+      headers: { Authorization: 'Bearer ' + env.GH_ROBOT_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'mario-fotball', 'Content-Type': 'application/json' },
+    });
+    return r.status === 204;
+  } catch { return false; }
+}
+
+export async function video(path, req, body, env, sid, svar, fetchFn = fetch) {
   const sess = await env.DB.get('sess:' + sid);
   if (!sess) return svar({ feil: 'Ikke koblet til. Koble til WHOOP på nytt.' }, 401);
   const eier = await sha(sid), mineKey = 'video:mine:' + eier;
@@ -89,6 +102,7 @@ export async function video(path, req, body, env, sid, svar) {
     await env.DB.put('video:ko:' + id, '1', { expirationTtl: 2 * 864e2 });
     await env.DB.put(mineKey, JSON.stringify([id, ...mine].slice(0, 30)), { expirationTtl: TTL });
     await env.DB.put(tellKey, String(n + 1), { expirationTtl: 2 * 864e2 });
+    if (await startRobot(env, fetchFn)) jobb.melding = 'I kø – roboten starter om et par minutter.';
     return svar({ ok: true, jobb: offentlig(jobb) });
   }
 
@@ -107,6 +121,7 @@ export async function video(path, req, body, env, sid, svar) {
     Object.assign(j, { valg, fase: 'analyse', status: 'kø', fremdrift: 0, melding: 'I kø – roboten starter analysen om noen minutter.', oppdatert: Date.now() });
     await env.DB.put('video:jobb:' + j.id, JSON.stringify(j), { expirationTtl: TTL });
     await env.DB.put('video:ko:' + j.id, '1', { expirationTtl: 2 * 864e2 });
+    await startRobot(env, fetchFn);
     return svar({ ok: true, jobb: offentlig(j) });
   }
 

@@ -9,7 +9,7 @@ Fase «analyse»: følg alle spillerne gjennom kampen, finn Mario, finn øyeblik
 lag bilder av dem og la Coach (Claude) vurdere dem.
 """
 from __future__ import annotations
-import base64, json, math, os, subprocess, sys, tempfile, time, traceback, urllib.parse, urllib.request
+import base64, json, math, os, subprocess, sys, tempfile, time, traceback, urllib.error, urllib.parse, urllib.request
 import numpy as np
 import cv2
 
@@ -54,11 +54,58 @@ def ffmpeg():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+def direkte_lenke(url: str) -> str:
+    """Gjør delingslenker om til nedlastingslenker."""
+    u = urllib.parse.urlparse(url)
+    vert = u.netloc.lower()
+    if vert.endswith('drive.google.com') or vert.endswith('docs.google.com'):
+        import re
+        m = re.search(r'/d/([A-Za-z0-9_-]{10,})', u.path) or re.search(r'[?&]id=([A-Za-z0-9_-]{10,})', url)
+        if m:
+            return f'https://drive.usercontent.google.com/download?id={m[1]}&export=download&confirm=t'
+    if vert.endswith('dropbox.com'):
+        q = urllib.parse.parse_qs(u.query)
+        q['dl'] = ['1']
+        return urllib.parse.urlunparse(u._replace(query=urllib.parse.urlencode(q, doseq=True)))
+    if vert in ('1drv.ms', 'onedrive.live.com') or vert.endswith('sharepoint.com'):
+        return url + ('&' if '?' in url else '?') + 'download=1'
+    return url
+
+
 def last_ned(url: str) -> str:
-    """Laster ned videoen (direkte lenke, Google Drive, Dropbox, OneDrive m.m. via yt-dlp). Skriver aldri ut lenken."""
-    if 'dropbox.com' in url:
-        url = url.replace('dl=0', 'dl=1') if 'dl=0' in url else url + ('&' if '?' in url else '?') + 'dl=1'
+    """Laster ned videoen. Skriver aldri ut lenken – bare hva slags tjeneste den er fra."""
+    vert = urllib.parse.urlparse(url).netloc.lower()
+    tjeneste = next((n for d, n in (('google.com', 'Google Drive'), ('dropbox.com', 'Dropbox'), ('1drv.ms', 'OneDrive'), ('onedrive', 'OneDrive'),
+                                     ('sharepoint.com', 'OneDrive'), ('spiideo', 'Spiideo'), ('icloud.com', 'iCloud'), ('direktesport', 'Direktesport')) if d in vert), 'annen')
+    logg('laster ned fra', tjeneste)
+    if tjeneste == 'iCloud':
+        raise Fel('iCloud-lenker kan ikke lastes ned av roboten. Legg videoen i Google Drive eller Dropbox i stedet.')
     ut = os.path.join(TMP, 'video')
+    fil = ut + '.mp4'
+    direkte = direkte_lenke(url)
+    # 1) direkte nedlasting (Drive, Dropbox, OneDrive og vanlige filer)
+    try:
+        req = urllib.request.Request(direkte, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            ctype = (r.headers.get('Content-Type') or '').lower()
+            if 'text/html' not in ctype:
+                with open(fil, 'wb') as f:
+                    while True:
+                        b = r.read(1 << 22)
+                        if not b:
+                            break
+                        f.write(b)
+                if os.path.getsize(fil) > 1e6:
+                    logg(f'lastet ned {os.path.getsize(fil) / 1e6:.0f} MB')
+                    return fil
+            logg('fikk en nettside, ikke en videofil')
+    except urllib.error.HTTPError as e:
+        logg('direkte nedlasting: HTTP', e.code)
+        if e.code in (401, 403) and tjeneste in ('Google Drive', 'Dropbox', 'OneDrive'):
+            raise Fel(f'Roboten fikk ikke tilgang til videoen i {tjeneste}. Åpne delingen og velg «Alle med lenken», og lim inn lenken på nytt.')
+    except Exception as e:
+        logg('direkte nedlasting:', type(e).__name__)
+    # 2) yt-dlp (sider med innebygd video)
     try:
         import yt_dlp
         opts = {'outtmpl': ut + '.%(ext)s', 'quiet': True, 'no_warnings': True, 'noprogress': True, 'noplaylist': True,
@@ -66,23 +113,17 @@ def last_ned(url: str) -> str:
                 'max_filesize': 8 * 1024 ** 3, 'retries': 5, 'logger': _Stille()}
         with yt_dlp.YoutubeDL(opts) as y:
             info = y.extract_info(url, download=True)
-            fil = y.prepare_filename(info)
-            for kandidat in (fil, os.path.splitext(fil)[0] + '.mp4'):
-                if os.path.exists(kandidat) and os.path.getsize(kandidat) > 1e5:
+            f2 = y.prepare_filename(info)
+            for kandidat in (f2, os.path.splitext(f2)[0] + '.mp4'):
+                if os.path.exists(kandidat) and os.path.getsize(kandidat) > 1e6:
                     return kandidat
-    except Exception:
-        logg('nedlasting via yt-dlp gikk ikke – prøver direkte')
-    fil = ut + '.mp4'
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    with urllib.request.urlopen(req, timeout=120) as r, open(fil, 'wb') as f:
-        while True:
-            b = r.read(1 << 22)
-            if not b:
-                break
-            f.write(b)
-    if os.path.getsize(fil) < 1e5:
-        raise Fel('Fikk ikke lastet ned videoen. Sjekk at lenken kan åpnes uten innlogging.')
-    return fil
+    except Exception as e:
+        logg('yt-dlp:', type(e).__name__)
+    if tjeneste in ('Spiideo', 'Direktesport'):
+        raise Fel(f'{tjeneste}-lenken krever innlogging, så roboten kommer ikke inn. Last ned kampen fra {tjeneste} (eller få fila fra klubben), legg den i Google Drive og del med «Alle med lenken».')
+    if tjeneste == 'Google Drive':
+        raise Fel('Fikk ikke lastet ned fra Google Drive. Sjekk at fila er en video, og at delingen står på «Alle med lenken».')
+    raise Fel('Fikk ikke lastet ned videoen. Sjekk at lenken kan åpnes uten innlogging, f.eks. en Google Drive-lenke delt med «Alle med lenken».')
 
 
 class _Stille:
@@ -429,4 +470,10 @@ def kjor(jid: str):
 
 
 if __name__ == '__main__':
-    kjor(sys.argv[1])
+    from kv import neste_jobb
+    start = time.time()
+    while time.time() - start < 3 * 3600:  # ta jobber til køen er tom
+        jid = neste_jobb()
+        if not jid:
+            break
+        kjor(jid)

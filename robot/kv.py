@@ -81,7 +81,8 @@ def neste_jobb():
 
 
 if __name__ == '__main__':
-    jid = neste_jobb()
+    # bare titt i køen (roboten tar jobbene selv)
+    n = len(KV().liste('video:ko:'))
     with open(os.environ.get('GITHUB_OUTPUT', os.devnull), 'a') as f:
-        f.write(f'jobb={jid or ""}\n')
-    print('jobb i kø' if jid else 'ingen jobber')
+        f.write(f'jobb={"ja" if n else ""}\n')
+    print(f'{n} jobb(er) i kø' if n else 'ingen jobber')

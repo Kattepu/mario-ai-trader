@@ -448,7 +448,7 @@ export async function handle(req, env, deps = {}) {
     const vsid = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     if (!/^[A-Za-z0-9_-]{40,}$/.test(vsid)) return json(req, { feil: 'Ikke koblet til.' }, 401);
     const vbody = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-    return video(path, req, vbody, env, vsid, Object.assign((d, st) => json(req, d, st), { cors: cors(req) }));
+    return video(path, req, vbody, env, vsid, Object.assign((d, st) => json(req, d, st), { cors: cors(req) }), fetchFn);
   }
 
   if (req.method !== 'POST') return json(req, { feil: 'Ikke funnet.' }, 404);

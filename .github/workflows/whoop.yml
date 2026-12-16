@@ -7,6 +7,7 @@
 #   WHOOP_CLIENT_ID       – fra developer-dashboard.whoop.com (kan legges inn senere)
 #   WHOOP_CLIENT_SECRET   – fra developer-dashboard.whoop.com (kan legges inn senere)
 #   ANTHROPIC_API_KEY     – fra console.anthropic.com, for Coach i appen (kan legges inn senere)
+#   GH_ROBOT_TOKEN        – GitHub-nøkkel (bare «Actions: skrive» på dette repoet) så serveren kan starte videoroboten
 name: WHOOP-kobling
 
 on:
@@ -32,6 +33,7 @@ jobs:
       WHOOP_CLIENT_ID: ${{ secrets.WHOOP_CLIENT_ID }}
       WHOOP_CLIENT_SECRET: ${{ secrets.WHOOP_CLIENT_SECRET }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GH_ROBOT_TOKEN: ${{ secrets.GH_ROBOT_TOKEN }}
     steps:
       - name: Sjekk secrets
         run: |
@@ -79,6 +81,14 @@ jobs:
             printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
           else
             echo "Hopper over – ANTHROPIC_API_KEY er ikke lagt inn ennå (Coach er av)."
+          fi
+      - name: Lagre robot-nøkkelen (starter videoroboten) som Cloudflare-secret
+        working-directory: whoop
+        run: |
+          if [ -n "$GH_ROBOT_TOKEN" ]; then
+            printf '%s' "$GH_ROBOT_TOKEN" | npx wrangler secret put GH_ROBOT_TOKEN
+          else
+            echo "Hopper over – GH_ROBOT_TOKEN er ikke lagt inn ennå (roboten starter bare av klokka)."
           fi
       - name: Sjekk at serveren svarer
         run: |

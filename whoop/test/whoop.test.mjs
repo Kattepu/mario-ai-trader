@@ -354,4 +354,18 @@ await test('Video: velg deg selv → analysen legges i kø, bilder og sletting',
   assert.equal(await e.DB.get('video:jobb:' + jobb.id), null); assert.equal(await e.DB.get(`video:bilde:${jobb.id}:valg0`), null);
   assert.equal((await (await handle(vReq('/video/liste'), e, {})).json()).jobber.length, 0);
 });
+await test('Video: serveren starter roboten med en gang (hvis GitHub-nøkkelen finnes)', async () => {
+  const e = env(); await e.DB.put('sess:' + SID, '{}');
+  const kall = []; const f = async (u, o) => { kall.push([u, o]); return new Response(null, { status: 204 }); };
+  await handle(vReq('/video/start', { url: 'https://x.no/v' }), e, { fetch: f });
+  assert.equal(kall.length, 0);  // ingen nøkkel → ingen kall
+  e.GH_ROBOT_TOKEN = 'ghp_test';
+  const d = await (await handle(vReq('/video/start', { url: 'https://x.no/v2' }), e, { fetch: f })).json();
+  assert.equal(kall.length, 1); assert.match(kall[0][0], /actions\/workflows\/video\.yml\/dispatches$/);
+  assert.equal(kall[0][1].headers.Authorization, 'Bearer ghp_test'); assert.equal(JSON.parse(kall[0][1].body).ref, 'main');
+  assert.match(d.jobb.melding, /et par minutter/);
+  // feil hos GitHub stopper ikke jobben
+  const r = await handle(vReq('/video/start', { url: 'https://x.no/v3' }), e, { fetch: async () => { throw new Error('nede'); } });
+  assert.equal(r.status, 200);
+});
 console.log(`\n${pass} tester bestått – alt OK`);

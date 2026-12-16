@@ -35,5 +35,4 @@ jobs:
         if: steps.ko.outputs.jobb != ''
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          JOBB: ${{ steps.ko.outputs.jobb }}
-        run: python robot/robot.py "$JOBB"
+        run: python robot/robot.py
