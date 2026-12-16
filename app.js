@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.9b';
+  const VER = 'f2.0';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -33,6 +33,8 @@
     localStorage.setItem(LS, JSON.stringify(D));
   }
   if (!Array.isArray(D.kamper)) D.kamper = [];
+  if (!Array.isArray(D.whoopSkip)) D.whoopSkip = [];
+  if (!D.tilsk) D.tilsk = { omega3: true, magnesium: true, kreatin: true, vitd: true };
   const day = (k = today()) => (D.dager[k] = D.dager[k] || {});
   const peek = k => D.dager[k] || {};
 
@@ -293,10 +295,14 @@
       ['18:00', 'Middag – mye karbo, protein og grønt'], ['21:00', 'Kveldsmat med protein'], ['22:30', 'Tidlig i seng']],
   };
   function renderDagsplan() {
-    const t = dagType(), plan = PLAN[t] || PLAN[t === 'hard' || t === 'moderat' ? 'trening' : 'trening'];
+    let t = dagType(), plan = PLAN[t] || PLAN[t === 'hard' || t === 'moderat' ? 'trening' : 'trening'];
     $('plan-pill').textContent = DAG[t][0];
     const n = new Date(), naa = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
     let neste = plan.findIndex(p => /^\d\d:\d\d$/.test(p[0]) && p[0] > naa);
+    const tf = TILSKUDD.filter(x => D.tilsk[x[0]] && ['kreatin', 'omega3', 'vitd'].includes(x[0])).map(x => x[2].split(' (')[0].toLowerCase().replace('vitamin d', 'vitamin D'));
+    const mg = D.tilsk.magnesium, kof = D.tilsk.koffein && t === 'kamp';
+    plan = plan.map(p => /frokost/i.test(p[1]) && tf.length ? [p[0], `${p[1]} · 💊 ${tf.join(', ')}`]
+      : /skjerm av/i.test(p[1]) && mg ? [p[0], `${p[1]} · 💊 magnesium`] : /oppmøte/i.test(p[1]) && kof ? [p[0], `${p[1]} · ☕ koffein`] : p);
     $('dagsplan').innerHTML = plan.map((p, i) => `<div class="pl${i === neste ? ' na' : ''}"><b>${esc(p[0])}</b><span>${esc(sf(p[1]))}${i === neste ? ' <span class="pill">Neste</span>' : ''}</span></div>`).join('');
   }
   const PROFF = [
@@ -432,6 +438,14 @@
       + (r == null ? 'Etter 2 uker med logging ser du om du øker for fort (skaderisiko).'
         : r > 1.5 ? `<span class="dn">Du har økt mye (${nb(r, 2)}× vanlig uke). Ta det litt roligere noen dager for å unngå skade.</span>`
           : r < .8 ? `Lavere enn vanlig (${nb(r, 2)}×) – fint for restitusjon, men ikke for lenge.` : `<span class="up">Trygg økning (${nb(r, 2)}× vanlig uke) ✓</span>`);
+    const st7 = (WD().strain || []).filter(x => x.dato >= daysAgo(6) && x.strain != null);
+    if (st7.length) {
+      const snitt = st7.reduce((a, x) => a + x.strain, 0) / st7.length, topp = st7.reduce((a, x) => x.strain > a.strain ? x : a);
+      const iDag = st7.find(x => x.dato === today());
+      $('last-txt').innerHTML += `<br><br>⌚ <b>WHOOP-strain</b>${iDag ? ` i dag: <b>${nb(iDag.strain, 1)}</b> ·` : ''} snitt siste 7 d: <b>${nb(snitt, 1)}</b> · høyest ${nb(topp.strain, 1)} (${dayName(topp.dato)}). `
+        + (snitt >= 16 ? 'Høy belastning – pass på søvn og mat.' : snitt >= 10 ? 'Godt treningsnivå.' : 'Rolig uke.')
+        + ' WHOOP-økter legges inn automatisk, og hardheten (1–10) regnes ut fra strain.';
+    }
 
     // øvelsesbank
     const OV = ovAlle(); if (!OV[ovKat]) ovKat = Object.keys(OV)[0];
@@ -449,16 +463,17 @@
     $('whoop-okter-kort').hidden = !wo.length;
     $('whoop-okter').innerHTML = wo.slice(0, 10).map(w => {
       const lagt = D.okter.some(o => o.whoopId === w.id);
+      const sone = w.soner && w.soner.some(Boolean) ? `<div class="soner">${w.soner.slice(1).map((m, i) => m ? `<i class="z${i + 1}" style="flex:${m}" title="Sone ${i + 1}: ${m} min"></i>` : '').join('')}</div>` : '';
       return `<div class="list-item"><div class="ic">⌚</div><div class="grow"><b>${esc(sportNavn(w.sport))}</b> · ${w.min} min · strain ${nb(w.strain, 1)}
-        <p class="small muted">${esc(longDate(w.dato))}${w.snittpuls ? ` · snittpuls ${w.snittpuls} / maks ${w.makspuls}` : ''}${w.meter ? ` · ${nb(w.meter / 1000, 1)} km` : ''}</p></div>
-        ${lagt ? '<span class="pill">✓ Lagt til</span>' : `<button class="btn tiny primary" data-wimp="${esc(w.id)}">Legg til</button>`}</div>`;
+        <p class="small muted">${esc(longDate(w.dato))}${w.snittpuls ? ` · snittpuls ${w.snittpuls} / maks ${w.makspuls}` : ''}${w.meter ? ` · ${nb(w.meter / 1000, 1)} km` : ''}</p>${sone}</div>
+        ${lagt ? '<span class="pill">✓ I loggen</span>' : w.min < 5 ? '' : `<button class="btn tiny" data-wimp="${esc(w.id)}">Legg til igjen</button>`}</div>`;
     }).join('');
 
     // økter
     const ok = D.okter.slice().sort((a, b) => b.dato.localeCompare(a.dato) || b.id - a.id).slice(0, 15);
     $('okt-liste').innerHTML = ok.length ? ok.map(o => {
       const t = TYPER.find(x => x[0] === o.type) || TYPER[0];
-      return `<div class="list-item"><div class="ic">${t[1]}</div><div class="grow"><b>${esc(t[2])}</b> · ${o.min} min · ${o.rpe}/10
+      return `<div class="list-item"><div class="ic">${t[1]}</div><div class="grow"><b>${esc(t[2])}</b>${o.whoopId ? ' <span class="wtag">⌚ WHOOP</span>' : ''} · ${o.min} min · ${o.rpe}/10
         <p class="small muted">${esc(longDate(o.dato))} · belastning ${nb(load(o))}${o.notat ? ' · ' + esc(o.notat) : ''}</p></div><button class="x" data-del="${o.id}" aria-label="Slett">×</button></div>`;
     }).join('') : '<p class="muted small">Ingen økter ennå. Logg den første over!</p>';
   }
@@ -516,7 +531,8 @@
   $('whoop-okter').addEventListener('click', e => {
     const b = e.target.closest('[data-wimp]'); if (!b) return;
     const w = (WD().okter || []).find(x => x.id === b.dataset.wimp); if (!w || D.okter.some(o => o.whoopId === w.id)) return;
-    const o = { id: Date.now(), dato: w.dato, type: typeFra(w.sport), min: w.min, rpe: rpeFra(w.strain), notat: `WHOOP: strain ${nb(w.strain, 1)}${w.snittpuls ? ', snittpuls ' + w.snittpuls : ''}`, whoopId: w.id };
+    D.whoopSkip = D.whoopSkip.filter(x => x !== w.id);
+    const o = { id: Date.now(), dato: w.dato, type: typeFra(w.sport), min: w.min, rpe: rpeFra(w.strain), notat: `WHOOP: strain ${nb(w.strain, 1)}${w.snittpuls ? ', snittpuls ' + w.snittpuls : ''}`, whoopId: w.id, auto: true };
     D.okter.push(o); save(); renderTrening(); renderIdag(); toast(`Økt lagt til ✓ (hardhet ${o.rpe}/10 ut fra strain)`);
   });
   $('okt-type').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (b) { oktType = b.dataset.type; renderTrening(); } });
@@ -531,7 +547,9 @@
   });
   $('okt-liste').addEventListener('click', e => {
     const b = e.target.closest('[data-del]'); if (!b || !confirm('Slette denne økta?')) return;
-    D.okter = D.okter.filter(o => String(o.id) !== b.dataset.del); save(); renderTrening(); renderIdag();
+    const o = D.okter.find(x => String(x.id) === b.dataset.del);
+    if (o && o.whoopId && !D.whoopSkip.includes(o.whoopId)) D.whoopSkip.push(o.whoopId);
+    D.okter = D.okter.filter(x => x !== o); save(); renderTrening(); renderIdag();
   });
   $('rekorder').addEventListener('click', e => {
     const b = e.target.closest('[data-rek]'); if (!b) return;
@@ -569,7 +587,14 @@
     }).join('');
     const ws = wSovn(today());
     $('sovn-whoop').hidden = !ws;
-    if (ws) $('sovn-whoop').innerHTML = `<b>WHOOP i natt:</b> ${tfmt(ws.timer)} søvn · dyp ${tfmt(ws.dyp)} · REM ${tfmt(ws.rem)}${ws.ytelse != null ? ` · søvnytelse <b>${ws.ytelse} %</b>` : ''}`;
+    if (ws) {
+      const lur = (WD().lurer || []).filter(l => l.dato === today()).reduce((a, l) => a + l.min, 0);
+      $('sovn-whoop').innerHTML = `<b>WHOOP i natt:</b> ${tfmt(ws.timer)} søvn · dyp ${tfmt(ws.dyp)} · REM ${tfmt(ws.rem)}${ws.lett != null ? ` · lett ${tfmt(ws.lett)}` : ''}`
+        + `${ws.ytelse != null ? `<br>Søvnytelse <b>${ws.ytelse} %</b>` : ''}${ws.effektivitet != null ? ` · effektivitet ${ws.effektivitet} %` : ''}${ws.konsistens != null ? ` · regelmessighet ${ws.konsistens} %` : ''}`
+        + `${ws.respirasjon != null ? `<br>Pust ${nb(ws.respirasjon, 1)}/min` : ''}${ws.forstyrrelser != null ? ` · ${ws.forstyrrelser} oppvåkninger` : ''}${ws.vaken != null ? ` · våken ${Math.round(ws.vaken * 60)} min` : ''}`
+        + `${ws.behov ? `<br>WHOOP mener du trengte <b>${tfmt(ws.behov)}</b> i natt${ws.timer < ws.behov - .25 ? ` – du manglet ${Math.round((ws.behov - ws.timer) * 60)} min. En lur på 20–30 min i dag hjelper.` : ' ✓'}` : ''}`
+        + `${lur ? `<br>😴 Lur i dag: ${lur} min` : ''}`;
+    }
     const s7 = sovnSnitt(7);
     $('sovn-txt').innerHTML = s7 == null ? `Mål for din alder: <b>${nb(mal, 1)} timer</b> per natt.`
       : `Snitt siste 7 dager: <b>${nb(s7, 1)} t</b> (mål ${nb(mal, 1)} t). ` + (s7 >= mal ? '<span class="up">Supert – dette gir raskere restitusjon og bedre reaksjonstid ✓</span>'
@@ -582,9 +607,43 @@
     save(); renderSovn(); renderIdag(); toast(`Søvn lagret: ${tfmt(t)} ✓`);
   });
 
+  // ---------- TILSKUDD ----------
+  // [id, ikon, navn, dose(vekt), når, hvorfor, dokumentasjon]
+  const TILSKUDD = [
+    ['kreatin', '💪', 'Kreatin (monohydrat)', () => '3–5 g hver dag', 'Når som helst – gjerne med frokost. Også på hviledager.',
+      'Et av de best dokumenterte tilskuddene i idrett: mer kraft i korte, eksplosive aksjoner og gjentatte sprinter, og raskere restitusjon mellom dem. Full effekt etter 3–4 uker. Vanlig med 1–2 kg vektøkning (vann i musklene) – drikk godt.', 'Sterk'],
+    ['omega3', '🐟', 'Omega-3 (tran / fiskeolje)', () => 'ca. 1–2 g EPA + DHA', 'Til et måltid, f.eks. frokost.',
+      'Støtter hjerte, hjerne og restitusjon. Spiser du fet fisk (laks, ørret, makrell) 2–3 ganger i uka får du mye fra maten. Tran gir i tillegg vitamin D.', 'Middels'],
+    ['vitd', '☀️', 'Vitamin D', () => '10–20 µg daglig (okt–apr)', 'Til et måltid med litt fett.',
+      'I Nord-Norge er det nesten ingen sol om vinteren. Lavt nivå gir svakere muskler, flere skader og dårligere immunforsvar. Ta gjerne en blodprøve hos legen for å finne riktig dose. (Tar du tran, får du ofte nok derfra.)', 'Sterk ved mangel'],
+    ['magnesium', '🌙', 'Magnesium', () => '200–250 mg', 'Om kvelden.',
+      'Viktig for muskler og nerver, og du mister noe gjennom svette. Kan hjelpe på søvn og kramper hvis du har lavt nivå – ellers liten effekt. Ikke mer enn 250 mg fra tilskudd per dag (kan gi løs mage).', 'Lav–middels'],
+    ['koffein', '☕', 'Koffein (bare kampdag)', () => `3 mg per kg ≈ ${Math.round(3 * vekt() / 10) * 10} mg`, '45–60 min før avspark.',
+      'Bedre sprint, utholdenhet og fokus. Test det på trening først. Dropp det på kveldskamper hvis det ødelegger søvnen etterpå.', 'Sterk'],
+    ['protein', '🥤', 'Proteinpulver (myse)', () => '20–30 g', 'Etter økt når du ikke rekker et måltid.',
+      'Praktisk, men ikke bedre enn vanlig mat (melk, skyr, egg, kylling, fisk).', 'Som mat'],
+  ];
+  function renderTilskudd() {
+    const tatt = peek(today()).tilsk || {}, i = TILSKUDD.filter(t => D.tilsk[t[0]]);
+    $('tilsk-sum').textContent = i.length ? `${i.filter(t => tatt[t[0]]).length} / ${i.length} i dag` : '';
+    $('tilsk-dag').innerHTML = i.length ? i.map(t => `<button data-tatt="${t[0]}" class="${tatt[t[0]] ? 'on' : ''}">${tatt[t[0]] ? '✅' : '⬜'} ${t[1]} ${esc(t[2].split(' (')[0])}<small>${esc(t[3]())}</small></button>`).join('')
+      : '<p class="small muted">Velg hvilke tilskudd du bruker under, så kan du krysse av hver dag.</p>';
+    $('tilsk-liste').innerHTML = TILSKUDD.map(t => `<details class="ov"><summary>${t[1]} ${esc(t[2])} <span class="lvl">${esc(t[6])}</span></summary>
+      <p><b>Dose:</b> ${esc(t[3]())}<br><b>Når:</b> ${esc(t[4])}</p><p>${esc(t[5])}</p>
+      <label class="sjekk"><input type="checkbox" data-bruk="${t[0]}"${D.tilsk[t[0]] ? ' checked' : ''}> Jeg bruker dette</label></details>`).join('');
+  }
+  $('tilsk-dag').addEventListener('click', e => {
+    const b = e.target.closest('[data-tatt]'); if (!b) return;
+    const d = day(); d.tilsk = d.tilsk || {}; d.tilsk[b.dataset.tatt] = !d.tilsk[b.dataset.tatt]; save(); renderTilskudd();
+  });
+  $('tilsk-liste').addEventListener('change', e => {
+    const c = e.target.closest('[data-bruk]'); if (!c) return;
+    D.tilsk[c.dataset.bruk] = c.checked; save(); renderTilskudd(); renderDagsplan();
+  });
+
   // ---------- KOSTHOLD ----------
   function renderKost() {
-    renderDrivstoff();
+    renderDrivstoff(); renderTilskudd();
     const d = peek(today()), m = d.mat || {};
     $('maltider').innerHTML = MALTIDER.map(x => `<button data-mat="${x[0]}" class="${m[x[0]] ? 'on' : ''}">${m[x[0]] ? '✅' : '⬜'} ${esc(x[1])}${x[2] ? `<small>${esc(x[2])}</small>` : ''}</button>`).join('');
     $('mat-sum').textContent = `${MALTIDER.filter(x => m[x[0]]).length} / ${MALTIDER.length}`;
@@ -700,15 +759,38 @@
     WH.busy = true; renderWhoop();
     try {
       const j = await whoopKall('/data', {}, D.whoop.sid);
-      D.whoop.data = { restitusjon: j.restitusjon, sovn: j.sovn, strain: j.strain, okter: j.okter };
-      D.whoop.hentet = Date.now(); D.whoop.feil = ''; save();
-      if (manuell) toast('WHOOP-data hentet ✓');
+      D.whoop.data = { restitusjon: j.restitusjon || [], sovn: j.sovn || [], lurer: j.lurer || [], strain: j.strain || [], okter: j.okter || [], kropp: j.kropp || null };
+      D.whoop.hentet = Date.now(); D.whoop.feil = '';
+      const kv = j.kropp && j.kropp.vekt;
+      if (kv && kv > 30 && kv < 200 && D.whoop.sistVekt !== kv) { D.profil.vekt = Math.round(kv); D.whoop.sistVekt = kv; }
+      const nye = whoopImport();
+      save();
+      if (nye) toast(`⌚ ${nye} ${nye === 1 ? 'økt' : 'økter'} hentet fra WHOOP ✓`); else if (manuell) toast('WHOOP-data hentet ✓');
       renderAll();
     } catch (e) {
       D.whoop.feil = e.message; save();
       if (manuell) toast(e.message);
     } finally { WH.busy = false; renderWhoop(); }
   }
+  // Legger WHOOP-økter automatisk inn i treningsloggen.
+  // Har du allerede logget samme økt selv (samme dag og omtrent like lang), kobles den bare til WHOOP-dataene.
+  function whoopImport() {
+    let nye = 0;
+    const wo = (WD().okter || []).slice().sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    for (const w of wo) {
+      if (w.min < 5 || D.whoopSkip.includes(w.id)) continue;
+      const strainTxt = `WHOOP: strain ${nb(w.strain, 1)}${w.snittpuls ? ', snittpuls ' + w.snittpuls : ''}`;
+      const fra = D.okter.find(o => o.whoopId === w.id);
+      if (fra) { if (fra.auto) Object.assign(fra, { min: w.min, rpe: rpeFra(w.strain), notat: strainTxt }); continue; }
+      const t = typeFra(w.sport), fotball = x => x === 'fotball' || x === 'kamp';
+      const lik = D.okter.find(o => !o.whoopId && o.dato === w.dato && Math.abs(o.min - w.min) <= 30 && (o.type === t || (fotball(o.type) && fotball(t))));
+      if (lik) { lik.whoopId = w.id; continue; }
+      D.okter.push({ id: Date.now() + nye, dato: w.dato, type: t, min: w.min, rpe: rpeFra(w.strain), notat: strainTxt, whoopId: w.id, auto: true });
+      nye++;
+    }
+    return nye;
+  }
+
   function renderWhoop() {
     const w = D.whoop, el = $('whoop-status'); if (!el) return;
     const koblet = !!(w && w.sid);
@@ -718,7 +800,7 @@
     $('whoop-pill').className = 'pill' + (koblet && !w.feil ? '' : ' gold');
     $('whoop-hent').textContent = WH.busy ? 'Henter…' : 'Hent nå';
     el.textContent = koblet
-      ? (w.feil ? '⚠️ ' + w.feil : w.hentet ? `Sist hentet ${new Date(w.hentet).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}. Restitusjon, søvn og økter hentes automatisk.` : 'Henter data…')
+      ? (w.feil ? '⚠️ ' + w.feil : w.hentet ? `Sist hentet ${new Date(w.hentet).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}. Restitusjon, søvn, strain og økter hentes automatisk, og øktene legges rett inn i treningsloggen.${w.data && w.data.kropp && w.data.kropp.vekt ? ` Kropp: ${nb(w.data.kropp.vekt, 1)} kg${w.data.kropp.hoyde ? ' · ' + nb(w.data.kropp.hoyde, 2) + ' m' : ''}${w.data.kropp.makspuls ? ' · makspuls ' + w.data.kropp.makspuls : ''}.` : ''}` : 'Henter data…')
       : !WH.url || WH.konfigurert === false ? 'WHOOP-koblingen settes opp nå. Når den er klar, trykker du «Koble til WHOOP».'
         : 'Logg inn med WHOOP-kontoen din. Appen får bare LESE-tilgang til restitusjon, søvn, strain og økter.';
     $('whoop-koble').disabled = !WH.url || WH.konfigurert === false;

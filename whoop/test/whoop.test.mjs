@@ -12,11 +12,11 @@ const req = (p, o = {}) => new Request(W + p, Object.assign({ headers: { Origin:
 const DATA = {
   '/v2/recovery': [{ cycle_id: 1, sleep_id: 's1', created_at: '2026-12-16T06:10:00Z', score_state: 'SCORED', score: { recovery_score: 78, resting_heart_rate: 51, hrv_rmssd_milli: 92.4, spo2_percentage: 96.5, skin_temp_celsius: 33.4, user_calibrating: false } }],
   '/v2/activity/sleep': [
-    { id: 's1', start: '2026-12-15T22:30:00Z', end: '2026-12-16T06:00:00Z', timezone_offset: '+01:00', nap: false, score_state: 'SCORED', score: { stage_summary: { total_in_bed_time_milli: 7.5 * 36e5, total_light_sleep_time_milli: 3.5 * 36e5, total_slow_wave_sleep_time_milli: 1.5 * 36e5, total_rem_sleep_time_milli: 1.8 * 36e5 }, sleep_performance_percentage: 88, sleep_efficiency_percentage: 93 } },
+    { id: 's1', start: '2026-12-15T22:30:00Z', end: '2026-12-16T06:00:00Z', timezone_offset: '+01:00', nap: false, score_state: 'SCORED', score: { stage_summary: { total_in_bed_time_milli: 7.5 * 36e5, total_light_sleep_time_milli: 3.5 * 36e5, total_slow_wave_sleep_time_milli: 1.5 * 36e5, total_rem_sleep_time_milli: 1.8 * 36e5, total_awake_time_milli: 0.7 * 36e5, disturbance_count: 4, sleep_cycle_count: 5 }, sleep_needed: { baseline_milli: 8 * 36e5, need_from_sleep_debt_milli: 0.5 * 36e5, need_from_recent_strain_milli: 0.25 * 36e5, need_from_recent_nap_milli: -0.25 * 36e5 }, respiratory_rate: 14.2, sleep_consistency_percentage: 81, sleep_performance_percentage: 88, sleep_efficiency_percentage: 93 } },
     { id: 's2', start: '2026-12-16T12:00:00Z', end: '2026-12-16T12:30:00Z', timezone_offset: '+01:00', nap: true, score_state: 'SCORED', score: { stage_summary: {} } },
   ],
   '/v2/cycle': [{ id: 1, start: '2026-12-15T06:00:00Z', timezone_offset: '+01:00', score: { strain: 14.27, kilojoule: 11000, average_heart_rate: 70 } }],
-  '/v2/activity/workout': [{ id: 'w1', start: '2026-12-15T16:00:00Z', end: '2026-12-15T17:30:00Z', timezone_offset: '+01:00', sport_name: 'soccer', score_state: 'SCORED', score: { strain: 13.1, average_heart_rate: 151, max_heart_rate: 192, kilojoule: 3100, distance_meter: 8200 } }],
+  '/v2/activity/workout': [{ id: 'w1', start: '2026-12-15T16:00:00Z', end: '2026-12-15T17:30:00Z', timezone_offset: '+01:00', sport_name: 'soccer', score_state: 'SCORED', score: { strain: 13.1, average_heart_rate: 151, max_heart_rate: 192, kilojoule: 3100, distance_meter: 8200, zone_durations: { zone_zero_milli: 60000, zone_one_milli: 600000, zone_two_milli: 1200000, zone_three_milli: 1500000, zone_four_milli: 1200000, zone_five_milli: 840000 } } }],
 };
 
 function fakeWhoop({ utlopt = false } = {}) {
@@ -35,6 +35,7 @@ function fakeWhoop({ utlopt = false } = {}) {
       assert.match(o.headers.Authorization, /^Bearer A\d$/);
       const p = url.pathname.replace('/developer', '');
       if (p === '/v2/user/access') return new Response(null, { status: 204 });
+      if (p === '/v2/user/measurement/body') return new Response(JSON.stringify({ height_meter: 1.81, weight_kilogram: 73.4, max_heart_rate: 201 }));
       // side 2 for søvn, for å teste nextToken
       if (p === '/v2/activity/sleep' && !url.searchParams.get('nextToken')) return new Response(JSON.stringify({ records: [DATA[p][0]], next_token: 'neste' }));
       if (p === '/v2/activity/sleep') return new Response(JSON.stringify({ records: [DATA[p][1]] }));
@@ -91,6 +92,11 @@ await test('Data: restitusjon, søvn (uten lur), strain og økter i lokal tid; f
   assert.equal(j.strain[0].strain, 14.3);
   assert.deepEqual([j.okter[0].sport, j.okter[0].min, j.okter[0].strain, j.okter[0].dato], ['soccer', 90, 13.1, '2026-12-15']);
   assert.ok(w.kall.some(k => k[1] === '/developer/v2/activity/sleep'));
+  assert.deepEqual(j.okter[0].soner, [1, 10, 20, 25, 20, 14]);
+  assert.deepEqual(j.kropp, { vekt: 73.4, hoyde: 1.81, makspuls: 201 });
+  assert.deepEqual([j.sovn[0].behov, j.sovn[0].respirasjon, j.sovn[0].konsistens, j.sovn[0].forstyrrelser], [8.5, 14.2, 81, 4]);
+  assert.deepEqual(j.lurer, [{ dato: '2026-12-16', min: 30 }]);
+  assert.equal(j.dager, 28);
 });
 await test('Utløpt tilgang fornyes med refresh-token (offline), og nytt refresh-token lagres', async () => {
   const e = env(), w = fakeWhoop({ utlopt: true });
@@ -110,7 +116,7 @@ await test('Koble fra: trekker tilgangen hos WHOOP og sletter økta', async () =
 await test('Lokal dato håndterer tidssoner', async () => {
   assert.equal(lokalDato('2026-12-15T23:30:00Z', '+01:00'), '2026-12-16');
   assert.equal(lokalDato('2026-12-16T03:00:00Z', '-05:00'), '2026-12-15');
-  assert.deepEqual(forenkle({}), { restitusjon: [], sovn: [], strain: [], okter: [] });
+  assert.deepEqual(forenkle({}), { restitusjon: [], sovn: [], lurer: [], strain: [], okter: [], kropp: null });
 });
 const ICS = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Europe/Oslo:20270412T150000\r\nSUMMARY:Rana - Lyn\r\nLOCATION:Ranahallen\\, Mo i Rana\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20270405T130000Z\r\nSUMMARY:Ranheim - R\r\n ana\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
 await test('Terminliste: leser iCalendar (tidssoner, brettede linjer, escaping) og sorterer', async () => {

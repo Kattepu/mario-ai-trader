@@ -198,3 +198,9 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .kar { flex: 0 0 46px; padding: 7px 0; border-radius: 10px; font-weight: 800; text-align: center; color: #06110b; }
 .kar.k8 { background: #22c55e; } .kar.k7 { background: #84cc16; } .kar.k6 { background: #facc15; } .kar.k5 { background: #f97316; } .kar.k0 { background: #334155; color: var(--tx); }
 .res { font-weight: 800; } .res.v { color: var(--gr); } .res.t { color: #f87171; } .res.u { color: #facc15; }
+
+.soner { display: flex; height: 6px; border-radius: 4px; overflow: hidden; margin-top: 6px; gap: 1px; }
+.soner i { display: block; min-width: 2px; }
+.soner .z1 { background: #60a5fa; } .soner .z2 { background: #22c55e; } .soner .z3 { background: #facc15; } .soner .z4 { background: #f97316; } .soner .z5 { background: #ef4444; }
+.wtag { font-size: 11px; font-weight: 700; color: #60a5fa; background: rgba(96,165,250,.12); border-radius: 6px; padding: 1px 6px; }
+.warn-box { background: rgba(250,204,21,.08); border: 1px solid rgba(250,204,21,.25); border-radius: 12px; padding: 10px 12px; color: var(--tx); }

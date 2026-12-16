@@ -8,7 +8,7 @@
  *   GET  /login     sender deg til WHOOP for å godkjenne
  *   GET  /callback  WHOOP sender deg hit etterpå → engangskode til appen
  *   POST /claim     appen bytter engangskoden mot sin tilgangsnøkkel
- *   POST /data      restitusjon, søvn, strain og økter siste 14 dager
+ *   POST /data      restitusjon, søvn, lurer, strain, økter (med pulssoner) og kroppsmål siste 28 dager
  *   POST /logout    kobler fra WHOOP
  *   GET  /kamper    lagets terminliste fra fotball.no (offentlig kalender, FOTBALL_ICS)
  */
@@ -18,7 +18,7 @@ const TOKEN_URL = WHOOP + '/oauth/oauth2/token';
 const API = WHOOP + '/developer';
 const SCOPES = 'offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement';
 const ORIGINS = ['https://kattepu.github.io', 'http://localhost:8124'];
-const DAGER = 14;
+const DAGER = 28; // 4 uker – nok til akutt/kronisk belastning
 
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const b64u = n => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -95,7 +95,7 @@ export function lokalDato(iso, off) {
 const r1 = (x, d = 1) => x == null || !isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 
 // Gjør WHOOP-dataene om til et lite, enkelt format for appen
-export function forenkle({ recovery = [], sleep = [], cycle = [], workout = [] }) {
+export function forenkle({ recovery = [], sleep = [], cycle = [], workout = [], body = null }) {
   const sovnById = new Map(sleep.map(s => [String(s.id), s]));
   const sovn = sleep.filter(s => !s.nap && s.score_state === 'SCORED' && s.score).map(s => {
     const st = s.score.stage_summary || {};
@@ -104,9 +104,15 @@ export function forenkle({ recovery = [], sleep = [], cycle = [], workout = [] }
       dato: lokalDato(s.end, s.timezone_offset), timer: r1(sovet / 36e5, 2), iSeng: r1((st.total_in_bed_time_milli || 0) / 36e5, 2),
       dyp: r1((st.total_slow_wave_sleep_time_milli || 0) / 36e5, 2), rem: r1((st.total_rem_sleep_time_milli || 0) / 36e5, 2),
       ytelse: r1(s.score.sleep_performance_percentage, 0), effektivitet: r1(s.score.sleep_efficiency_percentage, 0),
+      konsistens: r1(s.score.sleep_consistency_percentage, 0), respirasjon: r1(s.score.respiratory_rate, 1),
+      lett: r1((st.total_light_sleep_time_milli || 0) / 36e5, 2), vaken: r1((st.total_awake_time_milli || 0) / 36e5, 2),
+      forstyrrelser: st.disturbance_count ?? null, sykluser: st.sleep_cycle_count ?? null,
+      behov: s.score.sleep_needed ? r1(((s.score.sleep_needed.baseline_milli || 0) + (s.score.sleep_needed.need_from_sleep_debt_milli || 0)
+        + (s.score.sleep_needed.need_from_recent_strain_milli || 0) + (s.score.sleep_needed.need_from_recent_nap_milli || 0)) / 36e5, 2) : null,
       start: s.start, slutt: s.end,
     };
   });
+  const lurer = sleep.filter(s => s.nap && s.start && s.end).map(s => ({ dato: lokalDato(s.start, s.timezone_offset), min: Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000) }));
   const rest = recovery.filter(r => r.score_state === 'SCORED' && r.score).map(r => {
     const s = sovnById.get(String(r.sleep_id));
     return {
@@ -115,16 +121,18 @@ export function forenkle({ recovery = [], sleep = [], cycle = [], workout = [] }
       spo2: r1(r.score.spo2_percentage, 1), hudtemp: r1(r.score.skin_temp_celsius, 1), kalibrerer: !!r.score.user_calibrating,
     };
   });
-  const strain = cycle.filter(c => c.score).map(c => ({ dato: lokalDato(c.start, c.timezone_offset), strain: r1(c.score.strain, 1), kj: r1(c.score.kilojoule, 0), snittpuls: r1(c.score.average_heart_rate, 0) }));
+  const strain = cycle.filter(c => c.score).map(c => ({ dato: lokalDato(c.start, c.timezone_offset), strain: r1(c.score.strain, 1), kj: r1(c.score.kilojoule, 0), snittpuls: r1(c.score.average_heart_rate, 0), makspuls: r1(c.score.max_heart_rate, 0) }));
   const okter = workout.filter(w => w.score_state === 'SCORED' && w.score).map(w => ({
     id: String(w.id), dato: lokalDato(w.start, w.timezone_offset), start: w.start,
     min: Math.max(1, Math.round((Date.parse(w.end) - Date.parse(w.start)) / 60000)),
     sport: w.sport_name || (w.sport_id != null ? 'sport ' + w.sport_id : 'Økt'),
     strain: r1(w.score.strain, 1), snittpuls: r1(w.score.average_heart_rate, 0), makspuls: r1(w.score.max_heart_rate, 0),
-    kj: r1(w.score.kilojoule, 0), meter: r1(w.score.distance_meter, 0),
+    kj: r1(w.score.kilojoule, 0), meter: r1(w.score.distance_meter, 0), hoyde: r1(w.score.altitude_gain_meter, 0),
+    soner: w.score.zone_durations ? ['zero', 'one', 'two', 'three', 'four', 'five'].map(z => Math.round((w.score.zone_durations[`zone_${z}_milli`] || 0) / 60000)) : null,
   }));
+  const kropp = body ? { vekt: r1(body.weight_kilogram, 1), hoyde: r1(body.height_meter, 2), makspuls: r1(body.max_heart_rate, 0) } : null;
   const sorter = a => a.sort((x, y) => String(y.dato).localeCompare(String(x.dato)));
-  return { restitusjon: sorter(rest), sovn: sorter(sovn), strain: sorter(strain), okter: sorter(okter) };
+  return { restitusjon: sorter(rest), sovn: sorter(sovn), lurer: sorter(lurer), strain: sorter(strain), okter: sorter(okter), kropp };
 }
 
 // ---------- terminliste fra fotball.no (iCalendar) ----------
@@ -241,8 +249,9 @@ export async function handle(req, env, deps = {}) {
     if (!s) return json(req, { feil: 'Ikke koblet til. Koble til WHOOP på nytt.' }, 401);
     const start = new Date(Date.now() - (DAGER + 1) * 864e5).toISOString();
     try {
-      const [recovery, sleep, cycle, workout] = await Promise.all(['/v2/recovery', '/v2/activity/sleep', '/v2/cycle', '/v2/activity/workout'].map(p => hentAlle(p, s.access, start, fetchFn)));
-      return json(req, Object.assign({ ok: true, hentet: Date.now() }, forenkle({ recovery, sleep, cycle, workout })));
+      const kroppKall = fetchFn(API + '/v2/user/measurement/body', { headers: { Authorization: 'Bearer ' + s.access } }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const [recovery, sleep, cycle, workout, body] = await Promise.all([...['/v2/recovery', '/v2/activity/sleep', '/v2/cycle', '/v2/activity/workout'].map(p => hentAlle(p, s.access, start, fetchFn)), kroppKall]);
+      return json(req, Object.assign({ ok: true, hentet: Date.now(), dager: DAGER }, forenkle({ recovery, sleep, cycle, workout, body })));
     } catch (e) {
       if (e.code === 401) { await env.DB.put('sess:' + sid, JSON.stringify(Object.assign({}, s, { exp: 0 }))); return json(req, { feil: 'Prøv igjen – tilgangen ble fornyet.' }, 503); }
       return json(req, { feil: 'Fikk ikke hentet data fra WHOOP: ' + e.message }, 502);
