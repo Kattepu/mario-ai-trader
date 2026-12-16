@@ -136,3 +136,4 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .update { position: fixed; top: calc(70px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 20; background: #1b2a27; border: 1px solid var(--line); padding: 8px 8px 8px 14px; border-radius: 14px; display: flex; gap: 10px; align-items: center; font-size: 14px; white-space: nowrap; }
 .confetti { position: fixed; top: -20px; font-size: 22px; z-index: 30; pointer-events: none; animation: fall 1.6s ease-in forwards; }
 @keyframes fall { to { transform: translateY(105vh) rotate(540deg); opacity: .2; } }
+.fase { background: linear-gradient(135deg, rgba(34,197,94,.14), rgba(56,189,248,.06)), var(--card); }

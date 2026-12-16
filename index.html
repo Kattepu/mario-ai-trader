@@ -37,6 +37,11 @@
       </div>
     </div>
 
+    <div class="card fase">
+      <div class="card-head"><h2 id="fase-tittel"></h2><span class="pill" id="fase-pill"></span></div>
+      <p id="fase-tekst" class="muted" style="margin:0"></p>
+    </div>
+
     <div class="card">
       <div class="card-head"><h2>Morgensjekk</h2><span id="sjekk-ok" class="pill" hidden>✓ Lagret</span></div>
       <div class="q"><label>Søvn i natt <b id="v-sovn">8 t</b></label><input type="range" id="i-sovn" min="3" max="12" step="0.5" value="8"></div>
@@ -169,9 +174,17 @@
         <label class="small muted">Vekt (kg)<input id="p-vekt" class="inp" type="number" inputmode="decimal" placeholder="65"></label>
       </div>
       <label class="small muted">Posisjon<select id="p-pos" class="inp">
-        <option value="">Velg…</option><option>Keeper</option><option>Midtstopper</option><option>Back / vingback</option>
-        <option>Sentral midtbane</option><option>Offensiv midtbane</option><option>Ving</option><option>Spiss</option></select></label>
-      <label class="small muted">Mitt store mål<input id="p-mal" class="inp" placeholder="F.eks. spille på A-laget / proff"></label>
+        <option value="">Velg…</option><option>Keeper</option><option>Midtstopper</option><option>Høyre back</option><option>Venstre back</option>
+        <option>Sentral midtbane</option><option>Offensiv midtbane</option><option>Høyre ving</option><option>Venstre ving</option><option>Spiss</option></select></label>
+      <div class="grid2 tight">
+        <label class="small muted">Klubb<input id="p-klubb" class="inp" placeholder="Rana FK"></label>
+        <label class="small muted">Liga<input id="p-liga" class="inp" placeholder="PostNord-ligaen"></label>
+      </div>
+      <div class="grid2 tight">
+        <label class="small muted">Sterk fot<select id="p-fot" class="inp"><option value="">Velg…</option><option>Høyre</option><option>Venstre</option><option>Begge</option></select></label>
+        <label class="small muted">Neste kamp<input id="p-kamp" class="inp" type="date"></label>
+      </div>
+      <label class="small muted">Mitt store mål<input id="p-mal" class="inp" placeholder="F.eks. OBOS-ligaen / Eliteserien / proff"></label>
       <button id="p-lagre" class="btn primary block">Lagre profil</button>
       <p class="small muted" id="p-info"></p>
     </div>

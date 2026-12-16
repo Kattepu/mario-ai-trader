@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.3';
+  const VER = 'f1.4';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -19,10 +19,15 @@
 
   // ---------- lagring ----------
   const LS = 'mf.v1';
-  const blank = () => ({ profil: { navn: 'Mario', aar: null, vekt: null, pos: '', mal: '' }, dager: {}, okter: [], rek: {} });
+  const blank = () => ({ profil: { navn: 'Mario', aar: 2007, vekt: null, pos: 'Høyre ving', klubb: 'Rana FK', liga: 'PostNord-ligaen', fot: 'Høyre', mal: '', kamp: '' }, dager: {}, okter: [], rek: {} });
   let D;
   try { D = Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || 'null') || {}); } catch { D = blank(); }
   const save = () => localStorage.setItem(LS, JSON.stringify(D));
+  if (!D.profil.v2) {
+    const p = D.profil;
+    Object.assign(p, { aar: p.aar || 2007, pos: p.pos && p.pos !== 'Ving' ? p.pos : 'Høyre ving', klubb: p.klubb || 'Rana FK', liga: p.liga || 'PostNord-ligaen', fot: p.fot || 'Høyre', kamp: p.kamp || '', v2: true });
+    localStorage.setItem(LS, JSON.stringify(D));
+  }
   const day = (k = today()) => (D.dager[k] = D.dager[k] || {});
   const peek = k => D.dager[k] || {};
 
@@ -41,7 +46,11 @@
 
   // ---------- profil-avledet ----------
   const alder = () => D.profil.aar ? new Date().getFullYear() - D.profil.aar : null;
-  const sovnMal = () => { const a = alder(); return a == null ? 8.5 : a <= 17 ? 9 : 8; };
+  const sovnMal = () => { const a = alder(); return a != null && a <= 17 ? 9 : 8.5; }; // idrettsutøvere: 8–10 t
+  // svak fot: «svak fot» i tekstene blir «venstre fot» når du er høyrebeint
+  const svak = () => D.profil.fot === 'Høyre' ? 'venstre' : D.profil.fot === 'Venstre' ? 'høyre' : '';
+  const sf = t => { const w = svak(); return w ? t.replace(/svak fot/gi, `${w} fot`).replace(/svakfot/gi, `${w}fot`) : t; };
+  const ving = () => /ving/i.test(D.profil.pos || '');
   const protMal = () => D.profil.vekt ? Math.round(D.profil.vekt * 1.6) : 100;
   const VANN_MAL = 10;
 
@@ -103,6 +112,25 @@
     ['Skanning', 'På trening i dag: se deg over skulderen FØR du får ballen – minst 2 ganger hver gang. Proffene gjør det 6–8 ganger på 10 sek.'],
     ['Spenst', '3 × 8 knebøyhopp og 3 × 6 utfallshopp hver side. Land mykt og kontrollert.'],
   ];
+  // Ekstra for vinger – blandes inn annenhver dag
+  const UTF_VING = [
+    ['Innlegg i fart', '20 innlegg med høyre fot etter en kort dribling i fart: 10 tidlige innlegg fra kanten av sekstenmeteren, 10 fra dødlinja. Sikt på første og bakre stolpe.'],
+    ['Cutback', 'Drible til dødlinja og legg ballen skrått tilbake til straffemerket. 15 repetisjoner – den farligste pasningen en ving har.'],
+    ['Inn i banen på svak fot', 'Fra høyre kant: vend inn i banen og avslutt eller slå pasning med svak fot. 15 ganger. Gjør deg uforutsigbar for backen!'],
+    ['Gjentatte sprinter', '2 serier med 6 × 30 m sprint, 20 sek pause mellom hver og 3 min mellom seriene. Vinger har mest høyintensiv løping på laget.'],
+    ['1 mot 1 langs linja', 'Mot en kompis eller kjegle: fart mot backen, finte, akselerer forbi på utsiden. 10 med kroppsfinte, 10 med tempoveksling.'],
+    ['Hjemløp', '6 × 40 m sprint tilbake til egen halvdel rett etter et «balltap» (start på signal). Gode vinger jobber begge veier.'],
+  ];
+  const OVELSER_VING = {
+    'Ving (din posisjon)': [
+      ['Innlegg i fart', 'Middels', 'Kort dribling i fart langs linja, så innlegg med høyre fot. Varier: tidlig innlegg bak forsvarslinja, lavt hardt innlegg, og innlegg til bakre stolpe. 3 × 8.'],
+      ['Cutback fra dødlinja', 'Middels', 'Kom til dødlinja, se opp, legg ballen tilbake til straffemerket eller kanten av sekstenmeteren. Lavt og fast – 15 repetisjoner.'],
+      ['Inn i banen på svak fot', 'Avansert', 'Fra høyre side: drible inn i banen og avslutt med svak fot mot lengste hjørne. Backen må ikke kunne «vise deg» ut mot linja hver gang.'],
+      ['1 mot 1 mot back', 'Avansert', 'Angrip backen i fart. Bruk tempoveksling (sakte → eksplosiv) og en finte før du går forbi. 10 forsøk hver side.'],
+      ['Gjentatte sprinter (RSA)', 'Avansert', '2 × 6 × 30 m med 20 sek pause. Måler evnen til å sprinte igjen og igjen – akkurat det en ving gjør i 90 minutter.'],
+      ['Løp i bakrom', 'Middels', 'Med en pasningsspiller: buet løp bak backen på signal, ta imot i fart med første berøring framover. Pass på offside-linja.'],
+    ],
+  };
   const OVELSER = {
     'Førsteberøring': [
       ['Vegg-touch', 'Lett', 'Spill mot vegg fra 5 m. Ta imot med innsiden og legg ballen ut til siden i én bevegelse. 3 × 2 min.'],
@@ -136,7 +164,7 @@
     ],
   };
   const REKORDER = [
-    ['triks', 'Triksing (antall)', 'høy', '⚽'], ['triksSvak', 'Triksing svak fot', 'høy', '🦶'], ['sprint30', '30 m sprint (sek)', 'lav', '⚡'],
+    ['triks', 'Triksing (antall)', 'høy', '⚽'], ['triksSvak', 'Triksing svak fot', 'høy', '🦶'], ['sprint10', '10 m sprint (sek)', 'lav', '🚀'], ['sprint30', '30 m sprint (sek)', 'lav', '⚡'],
     ['vegg1min', 'Veggpasninger på 1 min', 'høy', '🧱'], ['planke', 'Planke (sek)', 'høy', '🧱'],
   ];
   const MALTIDER = [['frokost', 'Frokost', 'Viktigst før skole/trening'], ['lunsj', 'Lunsj', ''], ['mellom', 'Mellommåltid', 'Frukt, yoghurt, brødskive'],
@@ -157,6 +185,29 @@
     const b = e.target.closest('.scale button'); if (!b) return;
     sjekk[b.parentElement.dataset.k] = +b.dataset.v; scales();
   });
+
+  // ---------- sesong og kampdag (PostNord-ligaen: april–oktober) ----------
+  const MD = {
+    0: ['Kampdag ⚽', 'Stort karbo-måltid 3–4 t før, drikk godt, aktiv oppvarming. Tenk på dine 3 første aksjoner: tidlig 1 mot 1, et løp i bakrom, et hjemløp.'],
+    1: ['Dagen før kamp (MD-1)', 'Kort og raskt: aktivering, korte sprinter, dødballer. Lav belastning. Legg deg tidlig – denne natten og natten før teller.'],
+    2: ['MD-2', 'Moderat økt: taktikk og pasningsspill. Unngå tunge bein. Spis karbo til middag.'],
+    3: ['MD-3', 'Siste harde dag før kamp: høy fart, sprinter og eksplosivitet – kort og kvalitet.'],
+    4: ['MD-4', 'Ukas tøffeste økt: styrke + høy intensitet. Godt tidspunkt for gjentatte sprinter.'],
+  };
+  const MDP = { 1: ['Dagen etter kamp (MD+1)', 'Restitusjon: rolig sykkel/jogg 20 min, tøying, mye vann og protein. Har du spilt over 60 min: ingen hard trening.'], 2: ['MD+2', 'Fortsatt restitusjon eller lett teknikk. Kroppen trenger ca. 48–72 t etter en kamp.'] };
+  function kampInfo() {
+    const k = D.profil.kamp, t = today();
+    if (k) {
+      const diff = Math.round((new Date(k + 'T12:00') - new Date(t + 'T12:00')) / 864e5);
+      if (diff >= 0 && diff <= 4) return { tittel: MD[diff][0], tekst: MD[diff][1], pill: diff === 0 ? 'I DAG' : `om ${diff} d` };
+      if (diff < 0 && -diff <= 2) return { tittel: MDP[-diff][0], tekst: MDP[-diff][1], pill: 'Restitusjon' };
+      if (diff > 4) return { tittel: `Neste kamp om ${diff} dager`, tekst: 'Bygg form nå: 2–3 harde økter i uka, styrke og sprint. Hold søvnen stabil.', pill: longDate(k).split(' ').slice(1).join(' ') };
+    }
+    const m = new Date().getMonth() + 1;
+    if (m >= 11 || m === 1 && new Date().getDate() < 5) return { tittel: 'Lavsesong 🏝️', tekst: 'Sesongen er over. Ta 2–3 uker med lett aktivitet, så bygg styrke og grunnform før oppkjøringen starter i januar. Perfekt tid for å jobbe med svak fot!', pill: 'Nov–des' };
+    if (m <= 3) return { tittel: 'Oppkjøring 🏗️', tekst: 'Bygg motoren: kondisjon, styrke og fart. Øk belastningen gradvis (maks ca. 10 % per uke) for å unngå skader før seriestart i april.', pill: 'Jan–mar' };
+    return { tittel: 'Sesong 🏆', tekst: 'Legg inn datoen for neste kamp under Profil, så får du råd for hver dag i kampuka.', pill: 'Apr–okt' };
+  }
 
   function renderIdag() {
     const k = today(), d = peek(k);
@@ -179,10 +230,12 @@
     const r = acwr();
     if (lvl && r && r > 1.5) $('anb-tekst').textContent += ' ⚠️ Belastningen har økt mye den siste uka – høyere skaderisiko.';
 
+    const ki = kampInfo();
+    $('fase-tittel').textContent = ki.tittel; $('fase-tekst').textContent = sf(ki.tekst); $('fase-pill').textContent = ki.pill;
     // utfordring
     const doy = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 864e5);
-    const u = UTF[doy % UTF.length];
-    $('utf-tittel').textContent = u[0]; $('utf-tekst').textContent = u[1];
+    const u = ving() && doy % 2 ? UTF_VING[Math.floor(doy / 2) % UTF_VING.length] : UTF[doy % UTF.length];
+    $('utf-tittel').textContent = sf(u[0]).replace(/^./, c => c.toUpperCase()); $('utf-tekst').textContent = sf(u[1]);
     $('utf-ok').textContent = d.utf ? 'Fullført ✓ Bra jobba!' : 'Marker som fullført';
     $('utf-ok').classList.toggle('done', !!d.utf);
 
@@ -215,7 +268,8 @@
   });
 
   // ---------- TRENING ----------
-  let oktType = 'fotball', ovKat = Object.keys(OVELSER)[0];
+  const ovAlle = () => ving() ? Object.assign({}, OVELSER_VING, OVELSER) : OVELSER;
+  let oktType = 'fotball', ovKat = null;
   function renderTrening() {
     $('okt-type').innerHTML = TYPER.map(t => `<button data-type="${t[0]}" class="${t[0] === oktType ? 'on' : ''}">${t[1]} ${t[2]}</button>`).join('');
     $('rpe-txt').textContent = RPE[$('i-rpe').value];
@@ -235,13 +289,14 @@
           : r < .8 ? `Lavere enn vanlig (${nb(r, 2)}×) – fint for restitusjon, men ikke for lenge.` : `<span class="up">Trygg økning (${nb(r, 2)}× vanlig uke) ✓</span>`);
 
     // øvelsesbank
-    $('ov-kat').innerHTML = Object.keys(OVELSER).map(k => `<button data-kat="${esc(k)}" class="${k === ovKat ? 'on' : ''}">${esc(k)}</button>`).join('');
-    $('ov-liste').innerHTML = OVELSER[ovKat].map(o => `<details class="ov"><summary>${esc(o[0])} <span class="lvl">${esc(o[1])}</span></summary><p>${esc(o[2])}</p></details>`).join('');
+    const OV = ovAlle(); if (!OV[ovKat]) ovKat = Object.keys(OV)[0];
+    $('ov-kat').innerHTML = Object.keys(OV).map(k => `<button data-kat="${esc(k)}" class="${k === ovKat ? 'on' : ''}">${esc(k)}</button>`).join('');
+    $('ov-liste').innerHTML = OV[ovKat].map(o => `<details class="ov"><summary>${esc(sf(o[0]))} <span class="lvl">${esc(o[1])}</span></summary><p>${esc(sf(o[2]))}</p></details>`).join('');
 
     // rekorder
     $('rekorder').innerHTML = REKORDER.map(r => {
       const v = D.rek[r[0]];
-      return `<div class="rek"><span>${r[3]}</span><div class="grow">${esc(r[1])}${v ? `<div class="small muted">${esc(v.dato)}</div>` : ''}</div><b>${v ? nb(v.v, r[2] === 'lav' ? 2 : 0) : '–'}</b><button class="btn tiny" data-rek="${r[0]}">Ny</button></div>`;
+      return `<div class="rek"><span>${r[3]}</span><div class="grow">${esc(sf(r[1]).replace(/^./, c => c.toUpperCase()))}${v ? `<div class="small muted">${esc(v.dato)}</div>` : ''}</div><b>${v ? nb(v.v, r[2] === 'lav' ? 2 : 0) : '–'}</b><button class="btn tiny" data-rek="${r[0]}">Ny</button></div>`;
     }).join('');
 
     // økter
@@ -347,13 +402,15 @@
   function renderProfil() {
     const p = D.profil;
     $('p-navn').value = p.navn || ''; $('p-aar').value = p.aar || ''; $('p-vekt').value = p.vekt || ''; $('p-pos').value = p.pos || ''; $('p-mal').value = p.mal || '';
+    $('p-klubb').value = p.klubb || ''; $('p-liga').value = p.liga || ''; $('p-fot').value = p.fot || ''; $('p-kamp').value = p.kamp || '';
     const a = alder();
     $('p-info').textContent = `Søvnmål: ${nb(sovnMal(), 1)} t${a != null ? ` (alder ${a})` : ''} · Proteinmål: ${protMal()} g · Vann: ${VANN_MAL} glass`;
-    $('top-sub').textContent = p.mal ? '🎯 ' + p.mal : p.pos ? p.pos : 'Bli den beste versjonen av deg selv';
+    $('top-sub').textContent = [p.pos, p.klubb].filter(Boolean).join(' · ') || (p.mal ? '🎯 ' + p.mal : 'Bli den beste versjonen av deg selv');
   }
   $('p-lagre').addEventListener('click', () => {
     const aar = parseInt($('p-aar').value, 10), vekt = parseFloat(String($('p-vekt').value).replace(',', '.'));
-    Object.assign(D.profil, { navn: $('p-navn').value.trim() || 'Mario', aar: aar > 1940 && aar < 2025 ? aar : null, vekt: vekt > 25 && vekt < 200 ? vekt : null, pos: $('p-pos').value, mal: $('p-mal').value.trim().slice(0, 60) });
+    Object.assign(D.profil, { navn: $('p-navn').value.trim() || 'Mario', aar: aar > 1940 && aar <= new Date().getFullYear() - 8 ? aar : null, vekt: vekt > 25 && vekt < 200 ? vekt : null, pos: $('p-pos').value, mal: $('p-mal').value.trim().slice(0, 60),
+      klubb: $('p-klubb').value.trim().slice(0, 40), liga: $('p-liga').value.trim().slice(0, 40), fot: $('p-fot').value, kamp: $('p-kamp').value });
     save(); renderAll(); toast('Profil lagret ✓');
   });
   $('eksport').addEventListener('click', () => {
