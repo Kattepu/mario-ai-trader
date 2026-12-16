@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.1';
+  const VER = 'f1.2';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -396,7 +396,7 @@
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
     navigator.serviceWorker.register('sw.js').then(reg => {
-      const notify = w => { $('update').hidden = false; $('update-btn').onclick = () => w.postMessage('skip'); };
+      const notify = w => { $('update').hidden = false; $('update-btn').onclick = () => { $('update-btn').textContent = 'Oppdaterer…'; w.postMessage('skip'); setTimeout(() => location.reload(), 1500); }; };
       if (reg.waiting && navigator.serviceWorker.controller) notify(reg.waiting);
       reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) notify(w); }); });
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
