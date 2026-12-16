@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.4';
+  const VER = 'f1.5';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -19,10 +19,14 @@
 
   // ---------- lagring ----------
   const LS = 'mf.v1';
-  const blank = () => ({ profil: { navn: 'Mario', aar: 2007, vekt: null, pos: 'Høyre ving', klubb: 'Rana FK', liga: 'PostNord-ligaen', fot: 'Høyre', mal: '', kamp: '' }, dager: {}, okter: [], rek: {} });
+  const blank = () => ({ profil: { navn: 'Mario', fodt: '2007-12-13', aar: 2007, vekt: null, pos: 'Høyre ving', klubb: 'Rana FK', liga: 'PostNord-ligaen', fot: 'Høyre', mal: '', kamp: '' }, dager: {}, okter: [], rek: {} });
   let D;
   try { D = Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || 'null') || {}); } catch { D = blank(); }
   const save = () => localStorage.setItem(LS, JSON.stringify(D));
+  if (!D.profil.v3) { // fødselsdato 13.12.2007
+    if (!D.profil.fodt && (!D.profil.aar || D.profil.aar === 2007)) { D.profil.fodt = '2007-12-13'; D.profil.aar = 2007; }
+    D.profil.v3 = true; localStorage.setItem(LS, JSON.stringify(D));
+  }
   if (!D.profil.v2) {
     const p = D.profil;
     Object.assign(p, { aar: p.aar || 2007, pos: p.pos && p.pos !== 'Ving' ? p.pos : 'Høyre ving', klubb: p.klubb || 'Rana FK', liga: p.liga || 'PostNord-ligaen', fot: p.fot || 'Høyre', kamp: p.kamp || '', v2: true });
@@ -45,7 +49,12 @@
   }
 
   // ---------- profil-avledet ----------
-  const alder = () => D.profil.aar ? new Date().getFullYear() - D.profil.aar : null;
+  const alder = () => {
+    const f = D.profil.fodt; if (!f) return D.profil.aar ? new Date().getFullYear() - D.profil.aar : null;
+    const n = new Date(), [y, m, d] = f.split('-').map(Number);
+    return n.getFullYear() - y - (n.getMonth() + 1 < m || (n.getMonth() + 1 === m && n.getDate() < d) ? 1 : 0);
+  };
+  const bursdag = () => { const f = D.profil.fodt; return !!f && f.slice(5) === today().slice(5); };
   const sovnMal = () => { const a = alder(); return a != null && a <= 17 ? 9 : 8.5; }; // idrettsutøvere: 8–10 t
   // svak fot: «svak fot» i tekstene blir «venstre fot» når du er høyrebeint
   const svak = () => D.profil.fot === 'Høyre' ? 'venstre' : D.profil.fot === 'Venstre' ? 'høyre' : '';
@@ -226,6 +235,10 @@
     const lvl = sc == null ? '' : sc >= 75 ? 'hi' : sc >= 55 ? 'mid' : 'lo';
     hero.dataset.lvl = lvl;
     $('anb-tittel').textContent = lvl ? ANB[lvl][0] : `Hei ${D.profil.navn || ''}! Sjekk inn for i dag`;
+    if (bursdag()) {
+      $('anb-tittel').textContent = `Gratulerer med ${alder()}-årsdagen, ${D.profil.navn || ''}! 🎂`;
+      if (!sessionStorage.getItem('mf.bursdag')) { sessionStorage.setItem('mf.bursdag', 1); setTimeout(confetti, 600); }
+    }
     $('anb-tekst').textContent = lvl ? ANB[lvl][1] : 'Svar på 5 raske spørsmål, så sier appen hvor hardt du bør trene i dag.';
     const r = acwr();
     if (lvl && r && r > 1.5) $('anb-tekst').textContent += ' ⚠️ Belastningen har økt mye den siste uka – høyere skaderisiko.';
@@ -401,15 +414,15 @@
   // ---------- PROFIL ----------
   function renderProfil() {
     const p = D.profil;
-    $('p-navn').value = p.navn || ''; $('p-aar').value = p.aar || ''; $('p-vekt').value = p.vekt || ''; $('p-pos').value = p.pos || ''; $('p-mal').value = p.mal || '';
+    $('p-navn').value = p.navn || ''; $('p-fodt').value = p.fodt || ''; $('p-vekt').value = p.vekt || ''; $('p-pos').value = p.pos || ''; $('p-mal').value = p.mal || '';
     $('p-klubb').value = p.klubb || ''; $('p-liga').value = p.liga || ''; $('p-fot').value = p.fot || ''; $('p-kamp').value = p.kamp || '';
     const a = alder();
     $('p-info').textContent = `Søvnmål: ${nb(sovnMal(), 1)} t${a != null ? ` (alder ${a})` : ''} · Proteinmål: ${protMal()} g · Vann: ${VANN_MAL} glass`;
     $('top-sub').textContent = [p.pos, p.klubb].filter(Boolean).join(' · ') || (p.mal ? '🎯 ' + p.mal : 'Bli den beste versjonen av deg selv');
   }
   $('p-lagre').addEventListener('click', () => {
-    const aar = parseInt($('p-aar').value, 10), vekt = parseFloat(String($('p-vekt').value).replace(',', '.'));
-    Object.assign(D.profil, { navn: $('p-navn').value.trim() || 'Mario', aar: aar > 1940 && aar <= new Date().getFullYear() - 8 ? aar : null, vekt: vekt > 25 && vekt < 200 ? vekt : null, pos: $('p-pos').value, mal: $('p-mal').value.trim().slice(0, 60),
+    const fodt = $('p-fodt').value, aar = fodt ? +fodt.slice(0, 4) : null, vekt = parseFloat(String($('p-vekt').value).replace(',', '.'));
+    Object.assign(D.profil, { navn: $('p-navn').value.trim() || 'Mario', fodt: aar > 1940 && aar <= new Date().getFullYear() - 8 ? fodt : '', aar: aar > 1940 && aar <= new Date().getFullYear() - 8 ? aar : null, vekt: vekt > 25 && vekt < 200 ? vekt : null, pos: $('p-pos').value, mal: $('p-mal').value.trim().slice(0, 60),
       klubb: $('p-klubb').value.trim().slice(0, 40), liga: $('p-liga').value.trim().slice(0, 40), fot: $('p-fot').value, kamp: $('p-kamp').value });
     save(); renderAll(); toast('Profil lagret ✓');
   });
