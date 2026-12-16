@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.7';
+  const VER = 'f1.8';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -183,7 +183,7 @@
     ['triks', 'Triksing (antall)', 'høy', '⚽'], ['triksSvak', 'Triksing svak fot', 'høy', '🦶'], ['sprint10', '10 m sprint (sek)', 'lav', '🚀'], ['sprint30', '30 m sprint (sek)', 'lav', '⚡'],
     ['vegg1min', 'Veggpasninger på 1 min', 'høy', '🧱'], ['planke', 'Planke (sek)', 'høy', '🧱'],
   ];
-  const MALTIDER = [['frokost', 'Frokost', 'Viktigst før skole/trening'], ['lunsj', 'Lunsj', ''], ['mellom', 'Mellommåltid', 'Frukt, yoghurt, brødskive'],
+  const MALTIDER = [['frokost', 'Frokost', 'Første drivstoff før økt'], ['lunsj', 'Lunsj', ''], ['mellom', 'Mellommåltid', 'Frukt, yoghurt, brødskive'],
     ['for', 'Før trening', '1–2 t før'], ['etter', 'Etter trening', 'Innen 1 time'], ['middag', 'Middag', 'Protein + karbo + grønt']];
   const MAT = [['Egg', 6, '🥚'], ['Glass melk', 8, '🥛'], ['Skyr / kesam', 17, '🥣'], ['Kyllingfilet 150 g', 35, '🍗'], ['Laks 150 g', 30, '🐟'], ['Tunfisk (boks)', 25, '🐟'],
     ['Brødskive m/ ost', 6, '🥪'], ['Sjokolademelk 0,5 l', 17, '🍫'], ['Kjøttdeig 150 g', 30, '🥩'], ['Bønner/linser 1 dl', 8, '🫘'], ['Yoghurt', 6, '🍶'], ['Proteinbar', 20, '🍫']];
@@ -225,7 +225,92 @@
     return { tittel: 'Sesong 🏆', tekst: 'Legg inn datoen for neste kamp under Profil, så får du råd for hver dag i kampuka.', pill: 'Apr–okt' };
   }
 
+  // ---------- heltidsspiller: dagstype, drivstoff, dagsplan og proff-tips ----------
+  const vekt = () => D.profil.vekt || 70;
+  function dagType() {
+    const k = D.profil.kamp;
+    if (k) {
+      const diff = Math.round((new Date(k + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+      if (diff === 0) return 'kamp';
+      if (diff === 1) return 'md1';
+      if (diff === -1) return 'md+1';
+      if (diff === 2) return 'moderat';
+      if (diff === 3 || diff === 4) return 'hard';
+    }
+    const m = new Date().getMonth() + 1;
+    if (m >= 11 || (m === 1 && new Date().getDate() < 5)) return 'lav';
+    return 'trening';
+  }
+  const DAG = {
+    kamp: ['Kampdag', [6, 8], 'Fyll lagrene: karborike måltider hele dagen og et kampmåltid 3–4 t før avspark.'],
+    md1: ['Dagen før kamp', [6, 8], 'Lad opp: ekstra karbo til alle måltider (pasta, ris, poteter, brød). Lett økt, tidlig i seng.'],
+    'md+1': ['Dagen etter kamp', [6, 8], 'Fyll på igjen: karbo + protein til hvert måltid. Lett restitusjonsøkt.'],
+    hard: ['Hard treningsdag', [5, 7], 'Mye energi trengs: karbo før og etter økta, protein jevnt gjennom dagen.'],
+    moderat: ['Moderat dag', [4, 6], 'Normale porsjoner. Litt ekstra karbo til middag hvis det er kamp om to dager.'],
+    trening: ['Treningsdag', [4, 6], 'Tilpass karbo etter økta: mer på harde dager, mindre på rolige.'],
+    lav: ['Lavsesong', [3, 5], 'Rolig periode: litt mindre karbo, fortsatt mye protein, grønnsaker og fisk. Bygg vaner til oppkjøringen.'],
+  };
+  function renderDrivstoff() {
+    const t = dagType(), [navn, [a, b], tekst] = DAG[t], kg = vekt();
+    const k1 = Math.round(a * kg / 10) * 10, k2 = Math.round(b * kg / 10) * 10;
+    $('ds-type').textContent = navn;
+    $('ds-karbo').textContent = `${k1}–${k2} g`;
+    $('ds-prot').textContent = `${Math.round(1.6 * kg)}–${Math.round(2.2 * kg)} g`;
+    $('ds-maltid').textContent = `${Math.round(.3 * kg / 5) * 5}–${Math.round(.4 * kg / 5) * 5} g`;
+    $('ds-tekst').innerHTML = `${esc(tekst)} <b>${k1}–${k2} g karbo</b> er omtrent ${Math.round(k1 / 75)}–${Math.round(k2 / 75)} store porsjoner pasta/ris (à ca. 75 g karbo).`
+      + (D.profil.vekt ? '' : ' <i>Regnet ut fra 70 kg – legg inn vekten din under Profil.</i>');
+    const pre1 = Math.round(1 * kg), pre3 = Math.round(3 * kg);
+    $('kampdag-plan').innerHTML = [
+      `<b>Dagen før og kampdagen:</b> ${Math.round(6 * kg)}–${Math.round(8 * kg)} g karbo per dag (6–8 g per kg).`,
+      `<b>3–4 timer før avspark:</b> kampmåltid med ${pre1}–${pre3} g karbo – pasta/ris/poteter + litt magert protein. Lite fett og fiber (lett for magen).`,
+      `<b>1 time før:</b> noe lett om du er sulten – banan, sportsdrikk eller en brødskive med syltetøy.`,
+      `<b>Drikk</b> 5–7 ml per kg (ca. ${String(Math.round(6 * kg / 100) / 10).replace('.', ',')} l) de siste 2–4 timene.`,
+      `<b>Pausen:</b> vann/sportsdrikk og gjerne gel eller banan – energien faller mot slutten av kampen.`,
+      `<b>Etter kamp:</b> ca. ${kg} g karbo i timen de første 4 timene + 20–25 g protein hver 3.–4. time. Sjokolademelk er en god start.`,
+    ].map(x => `<li>${x}</li>`).join('');
+  }
+  const PLAN = {
+    lav: [['08:00', 'Opp – ut i dagslys 10–15 min'], ['08:30', 'Frokost med protein (egg, skyr, havregryn)'], ['10:30', 'Styrke + skadeforebygging (60 min)'], ['12:30', 'Lunsj'], ['14:00', 'Lur 20–30 min eller hvile'],
+      ['16:00', 'Ballteknikk / venstre fot (45 min, rolig)'], ['18:00', 'Middag – fisk 2–3 ganger i uka'], ['21:00', 'Kveldsmat med protein (kesam/skyr)'], ['22:30', 'Skjerm av, dempet lys'], ['23:00', 'Sove (mål 8,5–9 t)']],
+    trening: [['07:30', 'Opp – dagslys og et glass vann'], ['08:00', 'Frokost med karbo + protein'], ['10:00', 'Økt 1: styrke/forebygging eller fart'], ['12:00', 'Lunsj – fyll på etter økta'], ['13:30', 'Lur 20–30 min'],
+      ['15:00', 'Mellommåltid 1–2 t før økt'], ['16:30', 'Økt 2: lagtrening / fotball'], ['18:30', 'Middag innen 1 time etter økt'], ['21:30', 'Kveldsmat med protein'], ['22:30', 'Skjerm av'], ['23:00', 'Sove']],
+    kamp: [['', 'Sov ut – ikke sett vekkerklokke for tidlig'], ['', 'Karborik frokost'], ['−4 t', 'Kampmåltid (se Kosthold)'], ['−3 t', 'Rolig: musikk, visualiser 3 gode aksjoner'], ['−1,5 t', 'Oppmøte, drikk jevnt'],
+      ['−1 t', 'Aktiv oppvarming (FIFA 11+ / lagets rutine)'], ['0', 'Avspark ⚽'], ['+0–1 t', 'Sjokolademelk / restitusjonsmåltid'], ['', 'Nedtrapping: dusj, dempet lys, ingen skjerm i sengen']],
+    md1: [['08:00', 'Opp – dagslys'], ['08:30', 'Frokost – ekstra karbo'], ['11:00', 'Kort, rask økt: aktivering, korte sprinter, dødballer'], ['13:00', 'Lunsj – ekstra karbo'], ['14:00', 'Hvile / lur 20–30 min'],
+      ['18:00', 'Middag: pasta/ris + protein'], ['21:00', 'Kveldsmat'], ['22:00', 'Skjerm av – rolig kveld'], ['22:30', 'Tidlig i seng']],
+    'md+1': [['09:00', 'Sov ut etter kampen'], ['09:30', 'Stor frokost: karbo + protein'], ['11:00', 'Restitusjon: 20 min rolig sykkel/jogg + mobilitet'], ['12:30', 'Lunsj'], ['14:00', 'Lur'],
+      ['18:00', 'Middag – mye karbo, protein og grønt'], ['21:00', 'Kveldsmat med protein'], ['22:30', 'Tidlig i seng']],
+  };
+  function renderDagsplan() {
+    const t = dagType(), plan = PLAN[t] || PLAN[t === 'hard' || t === 'moderat' ? 'trening' : 'trening'];
+    $('plan-pill').textContent = DAG[t][0];
+    const n = new Date(), naa = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+    let neste = plan.findIndex(p => /^\d\d:\d\d$/.test(p[0]) && p[0] > naa);
+    $('dagsplan').innerHTML = plan.map((p, i) => `<div class="pl${i === neste ? ' na' : ''}"><b>${esc(p[0])}</b><span>${esc(sf(p[1]))}${i === neste ? ' <span class="pill">Neste</span>' : ''}</span></div>`).join('');
+  }
+  const PROFF = [
+    ['Konsistens slår alt. De som blir best, trener godt hver eneste uke i mange år – ikke ekstremt én uke og ingenting den neste.', 'Gjennomgående råd fra trenere og idrettsforskere'],
+    ['Skann før du får ballen. Forskning fra Norges idrettshøgskole (Geir Jordet) viser at de beste spillerne ser seg rundt oftere før ballen kommer – og tar bedre valg.', 'Geir Jordet, NIH'],
+    ['Cristiano Ronaldo er kjent for å prioritere søvn og hvile like høyt som trening, og har brukt korte hvileperioder gjennom dagen.', 'Mye omtalt i media'],
+    ['Erling Haaland har fortalt at han er nøye med kvalitetsmat, søvn og restitusjon – og bruker blålysbriller om kvelden.', 'Intervjuer'],
+    ['Fart trenes uthvilt: sprint med full pause (1–2 min mellom drag). Sliten sprinting trener utholdenhet – ikke toppfart.', 'Sprinttrening i elitefotball'],
+    ['Styrke gjør deg raskere og mer skadefri. Tunge knebøy, utfall og markløft 2 ganger i uka i oppkjøringen gir bedre akselerasjon.', 'Styrketrening i elitefotball'],
+    ['Dagen etter kamp gjør proffklubbene restitusjon: lett sykkel, mobilitet, mat og søvn – aldri hard trening.', 'Periodisering i elitefotball'],
+    ['Karbo følger belastningen. Proffene spiser mer på kampdager og harde dager, mindre på rolige dager.', 'UEFAs ekspertgruppe om ernæring (2021)'],
+    ['Se klipp av dine egne aksjoner hver uke: Hva gjorde du før du fikk ballen? Hvor kunne du løpt i bakrom?', 'Videoanalyse i proffklubber'],
+    ['Visualiser før kamp: tenk gjennom 3 situasjoner du skal lykkes i – første 1 mot 1, første innlegg, første hjemløp.', 'Idrettspsykologi'],
+    ['Vinger må tåle mange sprinter: øv gjentatte sprinter (6 × 30 m med 20 sek pause) i oppkjøringen.', 'Kampkrav for vinger'],
+    ['Nordic hamstring og Copenhagen-planke 2–3 ganger i uka er det mest effektive du kan gjøre for å unngå strekk og lyskeskader.', 'van Dyk m.fl. 2019 · Harøy m.fl. 2019'],
+    ['De fleste toppidrettsutøvere sover for lite. Å øke søvnen mot 8–10 t gir bedre reaksjonstid, humør og restitusjon.', 'Walsh m.fl., søvnkonsensus (BJSM 2021)'],
+    ['Venstre foten din er et våpen som venter. Backer i PostNord-ligaen vil «vise deg» ut mot linja – kan du gå innover også, blir du umulig å lese.', 'Spillerutvikling'],
+  ];
+  function renderProff() {
+    const doy = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 864e5), t = PROFF[doy % PROFF.length];
+    $('proff-tekst').textContent = sf(t[0]); $('proff-kilde').textContent = 'Kilde: ' + t[1];
+  }
+
   function renderIdag() {
+    renderDagsplan(); renderProff();
     const k = today(), d = peek(k);
     $('idag-dato').textContent = longDate(k).replace(/^./, c => c.toUpperCase());
     if (d.sjekk) {
@@ -419,6 +504,7 @@
 
   // ---------- KOSTHOLD ----------
   function renderKost() {
+    renderDrivstoff();
     const d = peek(today()), m = d.mat || {};
     $('maltider').innerHTML = MALTIDER.map(x => `<button data-mat="${x[0]}" class="${m[x[0]] ? 'on' : ''}">${m[x[0]] ? '✅' : '⬜'} ${esc(x[1])}${x[2] ? `<small>${esc(x[2])}</small>` : ''}</button>`).join('');
     $('mat-sum').textContent = `${MALTIDER.filter(x => m[x[0]]).length} / ${MALTIDER.length}`;

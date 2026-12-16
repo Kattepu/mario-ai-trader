@@ -54,6 +54,17 @@
     </div>
 
     <div class="card">
+      <div class="card-head"><h2>Dagsplan for heltidsspiller</h2><span class="pill" id="plan-pill"></span></div>
+      <div id="dagsplan" class="plan"></div>
+    </div>
+
+    <div class="card proff">
+      <div class="card-head"><h2>Dagens proff-tips</h2><span class="pill gold">🏆</span></div>
+      <p id="proff-tekst" style="margin:0"></p>
+      <p class="kilde" id="proff-kilde"></p>
+    </div>
+
+    <div class="card">
       <div class="card-head"><h2>Dagens utfordring</h2><span class="pill gold">⚽ Ferdighet</span></div>
       <h3 id="utf-tittel"></h3>
       <p id="utf-tekst" class="muted"></p>
@@ -86,6 +97,16 @@
       <div class="card-head"><h2>Belastning siste 14 dager</h2></div>
       <div id="last-chart" class="chart"></div>
       <p id="last-txt" class="small muted"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Skadeforebygging</h2><span class="pill gold">Bevist effekt</span></div>
+      <p class="small muted" style="margin-top:0">De beste klubbene i verden gjør dette fast hver uke. Det er det mest effektive du kan gjøre for å holde deg skadefri.</p>
+      <div class="list-item"><div class="ic">🦵</div><div class="grow"><b>Nordic hamstring</b> · 2–3 × uke<p class="small muted">Program med denne øvelsen gir opptil ca. 50 % færre strekk bak i låret.</p></div></div>
+      <div class="list-item"><div class="ic">🧲</div><div class="grow"><b>Copenhagen-planke</b> · 2–3 × uke<p class="small muted">Norsk studie (Harøy m.fl.): 41 % færre lyskeproblemer hos fotballspillere.</p></div></div>
+      <div class="list-item"><div class="ic">🔥</div><div class="grow"><b>FIFA 11+ oppvarming</b> · før hver økt<p class="small muted">20 min med løp, styrke, hopp og balanse – ca. 30–39 % færre skader.</p></div></div>
+      <div class="list-item"><div class="ic">⚡</div><div class="grow"><b>Toppfart hver uke</b> · 1–2 × uke<p class="small muted">Spurt nær maks fart (som 20–30 m flygende). Vinger som ikke sprinter fort i trening, får oftere strekk i kamp.</p></div></div>
+      <p class="kilde">Kilder: van Dyk m.fl. (BJSM 2019), Harøy m.fl. (BJSM 2019), metaanalyser av FIFA 11+ (2017).</p>
     </div>
 
     <div class="card">
@@ -129,20 +150,33 @@
       <p id="sovn-txt" class="small muted"></p>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Søvn = gratis prestasjon</h2></div>
+      <div class="card-head"><h2>Søvn som proffene</h2><span class="pill gold">Forskning</span></div>
       <ul class="tips">
-        <li><b>Samme leggetid hver dag</b> – også i helgene. Kroppen elsker rytme.</li>
-        <li><b>Skjerm av 30–60 min før</b> du legger deg. Lyset holder hjernen våken.</li>
-        <li><b>Mørkt, kjølig og stille</b> soverom (ca. 18 °C).</li>
-        <li><b>Ikke koffein</b> (energidrikk, cola, kaffe) etter kl. 14.</li>
-        <li><b>Natten før kamp</b> er viktig, men <b>to netter før</b> er enda viktigere – da lader du opp.</li>
-        <li>En <b>powernap på 20 min</b> etter skolen kan gi ekstra energi før trening.</li>
+        <li><b>Søvn er ditt viktigste treningsverktøy.</b> Eksperter på idrettssøvn anbefaler at du finner <b>ditt eget</b> behov – for de fleste toppidrettsutøvere er det 8–10 timer, ikke bare 7.</li>
+        <li><b>Samme leggetid og opp-tid hver dag</b> – også helg. Nå som du er heltidsspiller kan du styre døgnet selv: bruk det!</li>
+        <li><b>Lur mellom øktene:</b> 20–30 min mellom kl. 13 og 16 gir energi uten å ødelegge nattesøvnen. Lengre lur (opptil 90 min) kan hjelpe hvis natten var dårlig.</li>
+        <li><b>Morgenlys:</b> gå ut i dagslys de første 30 min etter at du står opp – viktig i den mørke nordnorske vinteren.</li>
+        <li><b>Skjerm av 30–60 min før</b> leggetid, eller bruk nattmodus/blålysbriller. Erling Haaland har fortalt i intervjuer at han bruker blålysbriller om kvelden.</li>
+        <li><b>Mørkt, kjølig (ca. 18 °C) og stille</b> soverom. Sovemaske og ørepropper er billige prestasjonsforbedrere.</li>
+        <li><b>Ikke koffein etter kl. 14</b> på vanlige dager.</li>
+        <li><b>Etter kveldskamp</b> sover spillere ofte 2–3 timer mindre. Ha en fast «nedtrappingsrutine»: lett måltid, dusj, dempet lys, ingen sosiale medier – og sov lenger / ta lur dagen etter.</li>
+        <li><b>To netter før kamp</b> er like viktig som natten før – da lader du opp.</li>
       </ul>
+      <p class="kilde">Kilder: Walsh m.fl., «Sleep and the athlete» – ekspertkonsensus (BJSM 2021); studier av søvn etter kveldskamper i elitefotball.</p>
     </div>
   </section>
 
   <!-- ============ KOSTHOLD ============ -->
   <section id="v-kost" class="view" hidden>
+    <div class="card drivstoff">
+      <div class="card-head"><h2>Dagens drivstoff</h2><span class="pill" id="ds-type"></span></div>
+      <div class="mal3">
+        <div><span>🍝 Karbo</span><b id="ds-karbo">–</b></div>
+        <div><span>🍗 Protein</span><b id="ds-prot">–</b></div>
+        <div><span>🍽️ Per måltid</span><b id="ds-maltid">–</b></div>
+      </div>
+      <p class="small muted" id="ds-tekst"></p>
+    </div>
     <div class="card">
       <div class="card-head"><h2>Dagens måltider</h2><span class="pill" id="mat-sum">0 / 6</span></div>
       <div id="maltider" class="checks"></div>
@@ -155,19 +189,28 @@
       <button id="prot-null" class="btn tiny ghost">Nullstill i dag</button>
     </div>
     <div class="card">
+      <div class="card-head"><h2>Slik spiser proffene</h2><span class="pill gold">Ekspertråd</span></div>
+      <ul class="tips">
+        <li><b>Mat først, tilskudd etterpå.</b> UEFAs ekspertgruppe sier at nesten alt kan dekkes med vanlig mat.</li>
+        <li><b>Karbo følger belastningen:</b> mye rundt kamp og harde dager (6–8 g/kg), mindre på rolige dager (3–4 g/kg). Ikke spis likt hver dag.</li>
+        <li><b>Protein jevnt fordelt:</b> 4–5 måltider med 20–40 g protein, ca. hver 3.–4. time – også kveldsmat (skyr/kesam/cottage cheese er perfekt før leggetid).</li>
+        <li><b>Fisk 2–3 ganger i uka</b> (laks, ørret, makrell) for omega-3 – lett å få til i Norge.</li>
+        <li><b>Vitamin D om vinteren:</b> i Nord-Norge er det nesten ikke sol fra oktober til mars. Tran eller vitamin D-tilskudd (anbefalt 10 µg daglig) er lurt – sjekk gjerne blodverdien hos lege.</li>
+        <li><b>Farger på tallerkenen:</b> frukt og grønt til hvert måltid for vitaminer og raskere restitusjon.</li>
+        <li><b>Drikk etter vekt:</b> vei deg før og etter en hard økt. Hver kilo du har mistet = drikk ca. 1,5 liter.</li>
+        <li><b>Tilskudd:</b> kreatin og koffein har god dokumentasjon i fotball, men snakk med klubbens lege/ernæringsfysiolog først, og bruk bare produkter testet for doping (Antidoping Norge).</li>
+      </ul>
+    </div>
+
+    <div class="card">
       <div class="card-head"><h2>Vann</h2><b id="vann-sum">0 glass</b></div>
       <div id="glass" class="glasses"></div>
-      <p class="small muted">Mål: 10 glass (2,5 dl) – mer på treningsdager og når det er varmt. Urinen skal være lys gul.</p>
+      <p class="small muted">Mål: 10 glass (2,5 dl) – mer på dager med to økter. Urinen skal være lys gul.</p>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Kampdag-plan</h2></div>
-      <ol class="tips">
-        <li><b>3–4 timer før:</b> stort måltid med karbohydrater – pasta, ris, poteter eller brød + litt protein (kylling, fisk, egg).</li>
-        <li><b>1–2 timer før:</b> lett mellommåltid – banan, yoghurt, brødskive med syltetøy.</li>
-        <li><b>Drikk</b> 4–6 dl vann de siste 2 timene.</li>
-        <li><b>Pausen:</b> vann og gjerne en banan eller sportsdrikk.</li>
-        <li><b>Innen 30–60 min etter:</b> protein + karbo – sjokolademelk, skyr med müsli, eller middag.</li>
-      </ol>
+      <div class="card-head"><h2>Kampdag som proffene</h2></div>
+      <ol class="tips" id="kampdag-plan"></ol>
+      <p class="kilde">Kilde: UEFAs ekspertgruppe om ernæring i elitefotball (BJSM 2021).</p>
     </div>
   </section>
 
