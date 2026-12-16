@@ -1,0 +1,10 @@
+name: fotball-test
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          W=https://mario-whoop.mario-anb07.workers.dev
+          curl -s "$W/lagkamper" | python3 -c "import json,sys;j=json.load(sys.stdin);print('lagkamper', j.get('ok'), len(j.get('kamper',[])))"
+          curl -s "$W/kamprapport?id=8987709&spiller=3789703" | python3 -c "import json,sys;j=json.load(sys.stdin);print('rapport', j.get('ok'), j.get('res'), len(j['borte']['start']), len(j['borte']['benk']), j.get('meg'))"
