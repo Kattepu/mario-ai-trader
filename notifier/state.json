@@ -1,6 +1,6 @@
 {
   "radar-ADAEUR-240": {
-    "setup-": 1797148800,
+    "setup-": 1797379200,
     "breakout+": 1797206400,
     "volume+": 1797206400,
     "breakout-": 1797264000,
@@ -8,7 +8,8 @@
     "rsi+": 1797321600
   },
   "radar-LTCEUR-240": {
-    "rsi-": 1797148800
+    "rsi-": 1797148800,
+    "breakout+": 1797379200
   },
   "radar-XRPEUR-240": {
     "breakout-": 1797264000,
@@ -19,12 +20,23 @@
     "volume+": 1797321600
   },
   "radar-ETHEUR-240": {
-    "volume+": 1797321600
+    "volume+": 1797321600,
+    "setup-": 1797379200
   },
   "radar-SOLEUR-240": {
     "setup-": 1797321600
   },
   "radar-XDGEUR-240": {
     "rsi+": 1797321600
+  },
+  "radar-DOTEUR-240": {
+    "breakout+": 1797379200,
+    "volume+": 1797379200
+  },
+  "radar-LINKEUR-240": {
+    "setup-": 1797379200
+  },
+  "radar-AVAXEUR-240": {
+    "setup-": 1797379200
   }
 }
