@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f2.8';
+  const VER = 'f2.9';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -597,11 +597,10 @@
 
   // ---------- TRENING ----------
   const ovAlle = () => ving() ? Object.assign({}, OVELSER_VING, OVELSER) : OVELSER;
-  let oktType = 'fotball', ovKat = null;
+  let ovKat = null;
   function renderTrening() {
     renderKamplogg();
-    $('okt-type').innerHTML = TYPER.map(t => `<button data-type="${t[0]}" class="${t[0] === oktType ? 'on' : ''}">${t[1]} ${t[2]}</button>`).join('');
-    $('rpe-txt').textContent = RPE[$('i-rpe').value];
+    renderSisteOkt();
 
     // belastning 14 dager
     const dager = [...Array(14)].map((_, i) => daysAgo(13 - i));
@@ -636,25 +635,64 @@
       return `<div class="rek"><span>${r[3]}</span><div class="grow">${esc(sf(r[1]).replace(/^./, c => c.toUpperCase()))}${v ? `<div class="small muted">${esc(v.dato)}</div>` : ''}</div><b>${v ? nb(v.v, r[2] === 'lav' ? 2 : 0) : '–'}</b><button class="btn tiny" data-rek="${r[0]}">Ny</button></div>`;
     }).join('');
 
-    // økter fra WHOOP
-    const wo = WD().okter || [];
-    $('whoop-okter-kort').hidden = !wo.length;
-    $('whoop-okter').innerHTML = wo.slice(0, 10).map(w => {
-      const lagt = D.okter.some(o => o.whoopId === w.id);
-      const sone = w.soner && w.soner.some(Boolean) ? `<div class="soner">${w.soner.slice(1).map((m, i) => m ? `<i class="z${i + 1}" style="flex:${m}" title="Sone ${i + 1}: ${m} min"></i>` : '').join('')}</div>` : '';
-      return `<div class="list-item"><div class="ic">⌚</div><div class="grow"><b>${esc(sportNavn(w.sport))}</b> · ${w.min} min · strain ${nb(w.strain, 1)}
-        <p class="small muted">${esc(longDate(w.dato))}${w.snittpuls ? ` · snittpuls ${w.snittpuls} / maks ${w.makspuls}` : ''}${w.meter ? ` · ${nb(w.meter / 1000, 1)} km` : ''}</p>${sone}</div>
-        ${lagt ? '<span class="pill">✓ I loggen</span>' : w.min < 5 ? '' : `<button class="btn tiny" data-wimp="${esc(w.id)}">Legg til igjen</button>`}</div>`;
-    }).join('');
-
     // økter
     const ok = D.okter.slice().sort((a, b) => b.dato.localeCompare(a.dato) || b.id - a.id).slice(0, 15);
     $('okt-liste').innerHTML = ok.length ? ok.map(o => {
       const t = TYPER.find(x => x[0] === o.type) || TYPER[0];
-      return `<div class="list-item"><div class="ic">${t[1]}</div><div class="grow"><b>${esc(t[2])}</b>${o.whoopId ? ' <span class="wtag">⌚ WHOOP</span>' : ''} · ${o.min} min · ${o.rpe}/10
-        <p class="small muted">${esc(longDate(o.dato))} · belastning ${nb(load(o))}${o.notat ? ' · ' + esc(o.notat) : ''}</p></div><button class="x" data-del="${o.id}" aria-label="Slett">×</button></div>`;
-    }).join('') : '<p class="muted small">Ingen økter ennå. Logg den første over!</p>';
+      const w = o.whoopId && (WD().okter || []).find(x => x.id === o.whoopId);
+      return `<div class="list-item"><div class="ic">${t[1]}</div><div class="grow"><b>${esc(w ? sportNavn(w.sport) : t[2])}</b>${o.whoopId ? ' <span class="wtag">⌚ WHOOP</span>' : ''} · ${o.min} min · ${o.rpe}/10
+        <p class="small muted">${esc(longDate(o.dato))}${w && w.start ? ' kl. ' + hm(w.start) : ''} · belastning ${nb(load(o))}${w && w.strain != null ? ' · strain ' + nb(w.strain, 1) : o.notat ? ' · ' + esc(o.notat) : ''}</p>${w ? soneStripe(w) : ''}</div><button class="x" data-del="${o.id}" aria-label="Slett">×</button></div>`;
+    }).join('') : '<p class="muted small">Ingen økter ennå. Øktene kommer automatisk fra WHOOP – koble til under Profil.</p>';
+    const borte = (WD().okter || []).filter(w => D.whoopSkip.includes(w.id) && !D.okter.some(o => o.whoopId === w.id));
+    $('okt-gjen').hidden = !borte.length; $('okt-gjen').textContent = `↩️ Gjenopprett ${borte.length} slettet${borte.length === 1 ? '' : 'e'} WHOOP-økt${borte.length === 1 ? '' : 'er'}`;
   }
+  // ---------- SISTE ØKT (fra WHOOP) ----------
+  const SONER = [['Sone 1', 'Rolig', 'z1'], ['Sone 2', 'Lett', 'z2'], ['Sone 3', 'Moderat', 'z3'], ['Sone 4', 'Hard', 'z4'], ['Sone 5', 'Maks', 'z5']];
+  const soneStripe = w => w.soner && w.soner.slice(1).some(Boolean) ? `<div class="soner">${w.soner.slice(1).map((m, i) => m ? `<i class="z${i + 1}" style="flex:${m}"></i>` : '').join('')}</div>` : '';
+  const varighet = m => m >= 60 ? `${Math.floor(m / 60)} t${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`;
+  function renderSisteOkt() {
+    const alle = (WD().okter || []).filter(w => w.min >= 5).sort((a, b) => String(b.start).localeCompare(String(a.start)));
+    const w = alle[0];
+    if (!w) {
+      $('so-tid').textContent = '⌚ WHOOP';
+      $('so-innhold').innerHTML = `<p class="small muted">${D.whoop && D.whoop.sid ? 'Ingen økter fra WHOOP de siste 4 ukene ennå. Start en aktivitet på WHOOP neste gang du trener.' : 'Koble til WHOOP under Profil, så kommer alle øktene dine hit automatisk – med puls, soner, kalorier og strain.'}</p>`;
+      return;
+    }
+    const s = w.strain ?? 0, pst = clamp(s / 21, 0, 1), C = 2 * Math.PI * 46;
+    const niv = s >= 18 ? ['Alt ut 🔥', 'bad'] : s >= 14 ? ['Hard økt 💪', 'warn'] : s >= 10 ? ['Moderat', ''] : ['Lett', 'lett'];
+    const dd = dagDiff(w.dato), naar = dd === 0 ? 'I dag' : dd === -1 ? 'I går' : longDate(w.dato).replace(/^./, c => c.toUpperCase());
+    const slutt = w.start ? hm(new Date(Date.parse(w.start) + w.min * 6e4).toISOString()) : '';
+    const kmaks = WD().kropp && WD().kropp.makspuls, rpe = rpeFra(w.strain), snittS = alle.slice(1, 29).filter(x => x.strain != null);
+    const snitt = snittS.length ? snittS.reduce((a, x) => a + x.strain, 0) / snittS.length : null;
+    const rest = wRest(daysAgo(dd > 0 ? 0 : -dd - 1));
+    $('so-tid').textContent = naar;
+    const fliser = [
+      ['⏱️', 'Varighet', varighet(w.min)],
+      w.snittpuls ? ['❤️', 'Snittpuls', `${w.snittpuls}<small> bpm</small>`] : null,
+      w.makspuls ? ['📈', 'Makspuls', `${w.makspuls}<small>${kmaks ? ` · ${Math.round(w.makspuls / kmaks * 100)} %` : ' bpm'}</small>`] : null,
+      w.kj ? ['🔥', 'Kalorier', `${nb(Math.round(w.kj / 4.184))}<small> kcal</small>`] : null,
+      w.meter ? ['📏', 'Distanse', `${nb(w.meter / 1000, 1)}<small> km</small>`] : null,
+      w.hoyde ? ['⛰️', 'Høydemeter', `${nb(w.hoyde)}<small> m</small>`] : null,
+      ['🎯', 'Hardhet', `${rpe}<small> / 10</small>`],
+      ['📊', 'Belastning', nb(w.min * rpe)],
+    ].filter(Boolean);
+    const tot = w.soner ? w.soner.slice(1).reduce((a, x) => a + x, 0) : 0;
+    $('so-innhold').innerHTML = `
+      <div class="so-top">
+        <svg class="ring" viewBox="0 0 110 110"><circle cx="55" cy="55" r="46" class="bg"/><circle cx="55" cy="55" r="46" class="fg ${niv[1]}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pst)}" transform="rotate(-90 55 55)"/>
+          <text x="55" y="55" class="v">${nb(s, 1)}</text><text x="55" y="74" class="l">strain</text></svg>
+        <div class="grow"><div class="so-sport">${esc(sportNavn(w.sport))}</div>
+          <div class="small muted">${w.start ? `kl. ${hm(w.start)}–${slutt}` : ''} · ${varighet(w.min)}</div>
+          <span class="pill ${niv[1] === 'bad' ? 'gold' : ''}" style="margin-top:8px;display:inline-block">${niv[0]}</span>
+          ${snitt != null ? `<div class="small muted" style="margin-top:6px">${s >= snitt ? '▲' : '▼'} ${nb(Math.abs(s - snitt), 1)} vs snittet ditt (${nb(snitt, 1)})</div>` : ''}</div>
+      </div>
+      <div class="so-tiles">${fliser.map(f => `<div><span>${f[0]} ${f[1]}</span><b>${f[2]}</b></div>`).join('')}</div>
+      ${tot ? `<div class="so-soner"><div class="small muted" style="margin-bottom:6px">Pulssoner</div>${SONER.map((z, i) => { const m = w.soner[i + 1] || 0;
+        return `<div class="sone-rad"><span>${z[0]} <small>${z[1]}</small></span><div class="sb"><i class="${z[2]}" style="width:${tot ? m / tot * 100 : 0}%"></i></div><b>${m} min</b></div>`; }).join('')}
+        <p class="small muted" style="margin:8px 0 0">${(w.soner[4] || 0) + (w.soner[5] || 0) >= 15 ? `💥 ${(w.soner[4] || 0) + (w.soner[5] || 0)} min i sone 4–5 – god høyintensitet for en ving.` : 'Lite tid i sone 4–5. Har du kamp snart er det helt riktig – ellers kan du legge inn mer intensitet.'}</p></div>` : ''}
+      ${rest && dd < 0 ? `<p class="small whoop-line" style="margin-top:10px">⌚ Restitusjon morgenen etter: <b>${rest.score} %</b>${rest.hrv ? ` · HRV ${rest.hrv} ms` : ''}</p>` : ''}`;
+  }
+
   // ---------- KAMPLOGG ----------
   const karKl = k => !k ? 'k0' : k >= 8 ? 'k8' : k >= 7 ? 'k7' : k >= 6 ? 'k6' : 'k5';
   const resKl = r => { const m = /^(\d+)\s*[-–]\s*(\d+)$/.exec(r || ''); return !m ? '' : +m[1] > +m[2] ? 'v' : +m[1] < +m[2] ? 't' : 'u'; };
@@ -736,23 +774,11 @@
   const sportNavn = s => SPORT[String(s).toLowerCase()] || String(s).replace(/^./, c => c.toUpperCase());
   const typeFra = s => /soccer|football|fotball/i.test(s) ? 'fotball' : /run|løp|cycl|swim|row/i.test(s) ? 'kondis' : /weight|strength|functional|power|crossfit/i.test(s) ? 'styrke' : /yoga|stretch|walk|recovery|meditat/i.test(s) ? 'restitusjon' : /hiit|sprint/i.test(s) ? 'fart' : 'fotball';
   const rpeFra = st => st == null ? 5 : st < 6 ? 3 : st < 9 ? 4 : st < 11 ? 5 : st < 13 ? 6 : st < 15 ? 7 : st < 17 ? 8 : st < 19 ? 9 : 10;
-  $('whoop-okter').addEventListener('click', e => {
-    const b = e.target.closest('[data-wimp]'); if (!b) return;
-    const w = (WD().okter || []).find(x => x.id === b.dataset.wimp); if (!w || D.okter.some(o => o.whoopId === w.id)) return;
-    D.whoopSkip = D.whoopSkip.filter(x => x !== w.id);
-    const o = { id: Date.now(), dato: w.dato, type: typeFra(w.sport), min: w.min, rpe: rpeFra(w.strain), notat: `WHOOP: strain ${nb(w.strain, 1)}${w.snittpuls ? ', snittpuls ' + w.snittpuls : ''}`, whoopId: w.id, auto: true };
-    D.okter.push(o); save(); renderTrening(); renderIdag(); toast(`Økt lagt til ✓ (hardhet ${o.rpe}/10 ut fra strain)`);
+  $('okt-gjen').addEventListener('click', () => {
+    const ids = new Set(D.whoopSkip); D.whoopSkip = [];
+    const n = whoopImport(); save(); renderTrening(); renderIdag(); toast(`${n || ids.size} økt${(n || ids.size) === 1 ? '' : 'er'} gjenopprettet ✓`);
   });
-  $('okt-type').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (b) { oktType = b.dataset.type; renderTrening(); } });
   $('ov-kat').addEventListener('click', e => { const b = e.target.closest('[data-kat]'); if (b) { ovKat = b.dataset.kat; renderTrening(); } });
-  $('i-min').addEventListener('input', e => { $('v-min').textContent = e.target.value + ' min'; });
-  $('i-rpe').addEventListener('input', e => { $('v-rpe').textContent = e.target.value + ' / 10'; $('rpe-txt').textContent = RPE[e.target.value]; });
-  $('lagre-okt').addEventListener('click', () => {
-    const o = { id: Date.now(), dato: today(), type: oktType, min: +$('i-min').value, rpe: +$('i-rpe').value, notat: $('i-notat').value.trim().slice(0, 140) };
-    D.okter.push(o); save(); $('i-notat').value = '';
-    renderTrening(); renderIdag();
-    toast(`Økt lagret ✓ Belastning ${nb(load(o))}`);
-  });
   $('okt-liste').addEventListener('click', e => {
     const b = e.target.closest('[data-del]'); if (!b || !confirm('Slette denne økta?')) return;
     const o = D.okter.find(x => String(x.id) === b.dataset.del);

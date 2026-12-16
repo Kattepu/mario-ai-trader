@@ -95,14 +95,9 @@
 
   <!-- ============ TRENING ============ -->
   <section id="v-trening" class="view" hidden>
-    <div class="card">
-      <div class="card-head"><h2>Logg økt</h2></div>
-      <div class="chips" id="okt-type"></div>
-      <div class="q"><label>Varighet <b id="v-min">60 min</b></label><input type="range" id="i-min" min="10" max="150" step="5" value="60"></div>
-      <div class="q"><label>Hvor hardt var det? <b id="v-rpe">6 / 10</b></label><input type="range" id="i-rpe" min="1" max="10" step="1" value="6">
-        <p class="muted small" id="rpe-txt"></p></div>
-      <input id="i-notat" class="inp" placeholder="Notat (valgfritt) – f.eks. «scoret 2, svak fot bedre»">
-      <button id="lagre-okt" class="btn primary block">Lagre økt</button>
+    <div class="card okt-hero" id="so-kort">
+      <div class="card-head"><h2>Siste økt</h2><span class="pill" id="so-tid">⌚ WHOOP</span></div>
+      <div id="so-innhold"></div>
     </div>
 
     <div class="card">
@@ -132,14 +127,10 @@
       <div id="rekorder"></div>
     </div>
 
-    <div class="card" id="whoop-okter-kort" hidden>
-      <div class="card-head"><h2>Økter fra WHOOP</h2><span class="pill">⌚ Automatisk</span></div>
-      <div id="whoop-okter"></div>
-    </div>
-
     <div class="card">
       <div class="card-head"><h2>Siste økter</h2></div>
       <div id="okt-liste"></div>
+      <button id="okt-gjen" class="btn tiny ghost" hidden></button>
     </div>
   </section>
 
