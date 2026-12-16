@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f2.2';
+  const VER = 'f2.3';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -597,12 +597,23 @@
     const v = [...Array(n)].map((_, i) => sovnTimer(daysAgo(i))).filter(x => x != null);
     return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
   }
+  const hm = iso => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  let sovnRedigert = false;
   const tfmt = h => `${Math.floor(h)} t ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`;
   function renderSovn() {
-    const s = peek(today()).sovn;
+    const s = peek(today()).sovn, wn = wSovn(today());
     if (s) { $('i-legg').value = s.legg; $('i-opp').value = s.opp; sjekk.skval = s.kval; }
+    else if (wn && wn.start && wn.slutt && !sovnRedigert) {
+      // ingen egen logg i dag: bruk nøyaktige tider fra WHOOP
+      $('i-legg').value = hm(wn.start); $('i-opp').value = hm(wn.slutt);
+      if (wn.ytelse != null) sjekk.skval = wn.ytelse >= 90 ? 5 : wn.ytelse >= 80 ? 4 : wn.ytelse >= 70 ? 3 : wn.ytelse >= 60 ? 2 : 1;
+    }
     $('sovn-timer').textContent = tfmt(timer($('i-legg').value, $('i-opp').value));
-    $('lagre-sovn').textContent = s ? 'Oppdater natten' : 'Lagre natten';
+    const fraW = !s && wn && wn.start && !sovnRedigert;
+    $('sovn-kilde').hidden = !fraW && !(s && wn);
+    $('sovn-kilde').innerHTML = fraW ? `⌚ Hentet automatisk fra WHOOP: i seng ${hm(wn.start)}–${hm(wn.slutt)}, faktisk søvn <b>${tfmt(wn.timer)}</b>. Du trenger ikke lagre – endre bare hvis noe er feil.`
+      : s && wn ? `Du har lagret egne tider. WHOOP målte ${hm(wn.start)}–${hm(wn.slutt)} (søvn ${tfmt(wn.timer)}).` : '';
+    $('lagre-sovn').textContent = s ? 'Oppdater natten' : fraW ? 'Lagre med endringer' : 'Lagre natten';
     scales();
     const dager = [...Array(14)].map((_, i) => daysAgo(13 - i)), mal = sovnMal();
     const vals = dager.map(k => sovnTimer(k) || 0);
@@ -621,11 +632,21 @@
         + `${lur ? `<br>😴 Lur i dag: ${lur} min` : ''}`;
     }
     const s7 = sovnSnitt(7);
+    const nt = (WD().sovn || []).filter(x => x.dato >= daysAgo(6) && x.start && x.slutt);
+    let rytme = '';
+    if (nt.length >= 3) {
+      const min = iso => { const d = new Date(iso); return ((d.getHours() + 12) % 24) * 60 + d.getMinutes(); }; // minutter fra kl. 12
+      const fmt = m => { const t = (Math.round(m) + 720) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+      const snitt = a => a.reduce((x, y) => x + y, 0) / a.length, sd = a => { const m = snitt(a); return Math.sqrt(snitt(a.map(x => (x - m) ** 2))); };
+      const l = nt.map(x => min(x.start)), o = nt.map(x => min(x.slutt)), spr = Math.round(Math.max(sd(l), sd(o)));
+      rytme = `<br><br>⌚ <b>Døgnrytme</b> (WHOOP, ${nt.length} netter): legger deg i snitt <b>${fmt(snitt(l))}</b>, står opp <b>${fmt(snitt(o))}</b>. `
+        + (spr <= 30 ? '<span class="up">Veldig stabilt ✓</span>' : spr <= 60 ? `Varierer ca. ±${spr} min – prøv å holde det innenfor en halvtime.` : `<span class="dn">Varierer ca. ±${spr} min.</span> Faste tider (også i helgene) gir bedre søvnkvalitet og restitusjon.`);
+    }
     $('sovn-txt').innerHTML = s7 == null ? `Mål for din alder: <b>${nb(mal, 1)} timer</b> per natt.`
       : `Snitt siste 7 dager: <b>${nb(s7, 1)} t</b> (mål ${nb(mal, 1)} t). ` + (s7 >= mal ? '<span class="up">Supert – dette gir raskere restitusjon og bedre reaksjonstid ✓</span>'
-        : `<span class="dn">Du mangler ca. ${nb((mal - s7) * 7, 0)} timer denne uka.</span> Prøv å legge deg 30 min tidligere.`);
+        : `<span class="dn">Du mangler ca. ${nb((mal - s7) * 7, 0)} timer denne uka.</span> Prøv å legge deg 30 min tidligere.`) + rytme;
   }
-  ['i-legg', 'i-opp'].forEach(id => $(id).addEventListener('input', () => { $('sovn-timer').textContent = tfmt(timer($('i-legg').value, $('i-opp').value)); }));
+  ['i-legg', 'i-opp'].forEach(id => $(id).addEventListener('input', () => { sovnRedigert = true; $('sovn-kilde').hidden = true; $('sovn-timer').textContent = tfmt(timer($('i-legg').value, $('i-opp').value)); }));
   $('lagre-sovn').addEventListener('click', () => {
     const t = timer($('i-legg').value, $('i-opp').value);
     day().sovn = { legg: $('i-legg').value, opp: $('i-opp').value, t: Math.round(t * 100) / 100, kval: sjekk.skval };
