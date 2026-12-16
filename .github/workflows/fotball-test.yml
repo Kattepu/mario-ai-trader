@@ -1,0 +1,11 @@
+name: fotball-test
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+          echo "== sok"; curl -sL -A "$UA" -w "\nHTTP %{http_code}\n" "https://www.fotball.no/sok/?q=Rana%20FK" | grep -oE '(href="[^"]*fiksId=[0-9]+[^"]*"[^<]{0,80}|HTTP [0-9]+)' | head -30
+          echo "== ranafk.no"; curl -sL -A "$UA" "https://www.ranafk.no/" | grep -oiE 'https?://[^"]*fotball\.no[^"]*' | sort -u | head -20
+          echo "== obos/postnord"; curl -sL -A "$UA" "https://www.fotball.no/fotballdata/turneringer/" | grep -oiE 'href="[^"]*fiksId=[0-9]+"[^<]{0,60}(PostNord|2\. div)[^<]{0,40}' | head -10
