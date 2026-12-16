@@ -172,6 +172,9 @@ await test('fotball.no: kamprapport gir tropp, hendelser og spilletid', async ()
   assert.deepEqual(spillerStat(r, '444'), { itroppen: true, spilt: false, start: false, side: 'H', inn: null, ut: null, min: 0, mal: 0, gule: 0, rode: 0 });
   assert.deepEqual(spillerStat(r, '999'), { itroppen: false, spilt: false });
   assert.equal(r.hendelser.find(e => e.side === 'B').type, 'mal');
+  // den ekte siden har linjeskift, tabulatorer og doble mellomrom inni taggene
+  const rotete = lesKamprapport(RAPPORT.replace(/ class=/g, '\r\n\t  class=').replace(/> /g, '>\r\n\t\t'));
+  assert.equal(spillerStat(rotete, '111').min, 78); assert.equal(spillerStat(rotete, '111').mal, 1);
 });
 await test('fotball.no: /lagkamper og /kamprapport henter bare fra fotball.no og cacher', async () => {
   const e = Object.assign(env(), { FOTBALL_LAG: '206540' }); const kall = [];

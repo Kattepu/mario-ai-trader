@@ -196,6 +196,7 @@ export const avHtml = t => String(t).replace(/&#x([0-9a-f]+);/gi, (_, h) => Stri
 const isoDato = d => { const m = /(\d{2})\.(\d{2})\.(\d{4})/.exec(d); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
 
 export function lesLagkamper(html) {
+  html = String(html).replace(/\s+/g, ' ');
   const i = html.indexOf('AllMatchesContainer'), del = i >= 0 ? html.slice(i) : html;
   const ut = [], sett = new Set();
   for (const rad of del.split(/<tr[\s>]/).slice(1)) {
@@ -216,6 +217,7 @@ export function lesLagkamper(html) {
 
 const SPILLER = /(?:<div class="playerNumber">\s*(\d+)\s*<\/div>\s*)?<a href="\/fotballdata\/person\/profil\/\?fiksId=(\d+)" class="playerName">([^<]*)<\/a>/g;
 export function lesKamprapport(html) {
+  html = String(html).replace(/\s+/g, ' '); // fotball.no har tabulatorer, linjeskift og doble mellomrom inni taggene
   const res = /class="endResult">\s*(\d+)\s*-\s*(\d+)/.exec(html);
   const lag = side => {
     const a = html.indexOf(side + 'TeamWrapper'); if (a < 0) return null;

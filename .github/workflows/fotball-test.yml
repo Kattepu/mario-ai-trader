@@ -1,9 +1,0 @@
-name: fotball-test
-on: workflow_dispatch
-jobs:
-  probe:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          curl -sL -A "Mozilla/5.0 (MarioFotball)" "https://www.fotball.no/fotballdata/kamp/?fiksId=8987709" > kamp.html
-          echo "BEGIN-raw"; gzip -9c kamp.html | base64 -w0; echo; echo "END-raw"
