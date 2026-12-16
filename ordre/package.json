@@ -1,8 +1,0 @@
-{
-  "name": "mario-ordre",
-  "private": true,
-  "description": "Mario AI Trader – ordre-server (steg 2). Holder Kraken-nøkkelen hemmelig. Tørrkjøring som standard.",
-  "type": "module",
-  "scripts": { "test": "node test/ordre.test.mjs", "deploy": "wrangler deploy" },
-  "devDependencies": { "wrangler": "^4" }
-}

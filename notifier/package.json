@@ -1,7 +1,0 @@
-{
-  "name": "mario-ai-trader-varsler",
-  "private": true,
-  "description": "Sjekker BTC/EUR og sender push-varsel ved BUY/SELL. Kjøres av GitHub Actions.",
-  "scripts": { "sjekk": "node check.js" },
-  "dependencies": { "web-push": "3.6.7" }
-}

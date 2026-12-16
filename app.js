@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.0';
+  const VER = 'f1.1';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -379,6 +379,11 @@
   document.addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (b) show(b.dataset.goto); });
   function renderAll() { renderProfil(); renderIdag(); renderTrening(); renderSovn(); renderKost(); }
 
+  // Rydd bort alt fra den gamle trading-appen (samme adresse): lagrede data, robot-nøkkel og varsler.
+  try { Object.keys(localStorage).filter(k => k.startsWith('mat.')).forEach(k => localStorage.removeItem(k)); } catch { /* ok */ }
+  try { sessionStorage.removeItem('mat.quick'); indexedDB.deleteDatabase('mario-robot'); } catch { /* ok */ }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => r.pushManager && r.pushManager.getSubscription()).then(s => s && s.unsubscribe()).catch(() => {});
+
   $('ver').textContent = VER;
   renderAll();
   show(new URLSearchParams(location.search).get('tab') || 'idag');
@@ -391,9 +396,7 @@
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
     navigator.serviceWorker.register('sw.js').then(reg => {
-      // bare når en eldre versjon av DENNE appen styrer siden (ikke trading-appen)
-      const mine = () => { const c = navigator.serviceWorker.controller; return !!(c && /\/fotball\/sw\.js/.test(c.scriptURL)); };
-      const notify = w => { if (!mine()) { w.postMessage('skip'); return; } $('update').hidden = false; $('update-btn').onclick = () => w.postMessage('skip'); };
+      const notify = w => { $('update').hidden = false; $('update-btn').onclick = () => w.postMessage('skip'); };
       if (reg.waiting && navigator.serviceWorker.controller) notify(reg.waiting);
       reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) notify(w); }); });
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });

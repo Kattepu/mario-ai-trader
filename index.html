@@ -3,411 +3,206 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mario AI Trader</title>
-<meta name="claude:search" content="A dark trading dashboard for 10 crypto coins (BTC, ETH, SOL and more) against EUR, with a candlestick chart, MA50, RSI and volume. It analyses several indicators together to suggest BUY, SELL or WAIT, with entry, stop-loss and take-profit, a 2% risk position calculator, simulated paper trades that need manual approval, and a signal log. Looks like a mobile TradingView-style crypto terminal.">
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#0b1110">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Mario Trader">
+<meta name="apple-mobile-web-app-title" content="Mario Fotball">
+<title>Mario Fotball</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-
-<div id="splash" class="splash" aria-hidden="true">
-  <img src="icons/icon-192.png" alt="" width="88" height="88">
-  <b>Mario AI Trader</b>
-  <span class="hello">Velkommen tilbake, Mario</span>
-  <i class="spin"></i>
-</div>
-
 <header class="top">
-  <div class="brand">
-    <div class="logo" aria-hidden="true">M</div>
-    <div>
-      <h1>Mario AI Trader</h1>
-      <p class="pair" id="pair">BTC/EUR · 15m · Kraken spot</p>
-    </div>
+  <img src="icons/icon-192.png" alt="" class="logo">
+  <div>
+    <h1>Mario Fotball</h1>
+    <p id="top-sub" class="muted">Bli den beste versjonen av deg selv</p>
   </div>
-  <div class="quote">
-    <div id="price" class="price">–</div>
-    <div class="quote-sub"><span id="change" class="chg">–</span><span id="status" class="status">Kobler til…</span></div>
-  </div>
+  <div id="streak" class="streak" title="Dager på rad med innsjekk">🔥 0</div>
 </header>
 
-<div id="banner" class="banner" hidden></div>
-<div id="update" class="update" hidden>
-  <span>En ny versjon av appen er klar.</span>
-  <button id="update-btn" class="btn tiny">Oppdater</button>
-</div>
-
-<main class="grid">
-
-  <nav id="coins" class="coinbar" data-view="hjem" aria-label="Velg mynt"></nav>
-
-  <section id="hero" class="card hero" data-view="hjem">
-    <div class="hero-top">
-      <div class="hero-coin"><span id="h-ic" class="coin-ic">B</span><div><b id="h-name">Bitcoin</b><span id="h-pair" class="muted">BTC/EUR</span></div></div>
-      <span id="h-chg" class="pill">–</span>
-    </div>
-    <div id="h-price" class="hero-price">–</div>
-    <div id="h-range" class="range" hidden>
-      <span id="h-lo"></span>
-      <div class="range-bar" title="Pris i forhold til laveste og høyeste siste 24 timer"><i id="h-dot"></i></div>
-      <span id="h-hi"></span>
-    </div>
-    <div class="range-lbl muted"><span>24t lav</span><span>24t høy</span></div>
-  </section>
-
-  <section id="chart" class="card chart-card" data-view="hjem">
-    <div class="bar">
-      <div class="seg tf" role="group" aria-label="Tidsramme">
-        <button data-tf="15">15m</button>
-        <button data-tf="60">1t</button>
-        <button data-tf="240">4t</button>
-      </div>
-      <div id="ohlc" class="ohlc">Dra for å bla · trykk for detaljer</div>
-      <div class="seg" role="group" aria-label="Antall candles">
-        <button data-zoom="48">12t</button>
-        <button data-zoom="96" class="on">1d</button>
-        <button data-zoom="192">2d</button>
-        <button data-zoom="384">4d</button>
+<main>
+  <!-- ============ I DAG ============ -->
+  <section id="v-idag" class="view">
+    <div class="card hero">
+      <div class="ring" id="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="ring-fg"/></svg>
+        <div class="ring-txt"><b id="score">–</b><span>klar-score</span></div></div>
+      <div class="hero-txt">
+        <p class="muted small" id="idag-dato"></p>
+        <h2 id="anb-tittel">Sjekk inn for i dag</h2>
+        <p id="anb-tekst" class="muted">Svar på 5 raske spørsmål, så sier appen hvor hardt du bør trene i dag.</p>
       </div>
     </div>
-    <div class="legend"><span class="lg ma">MA50</span><span class="lg sup">Støtte</span><span class="lg res">Motstand</span><span class="lg-ar up">▲ BUY</span><span class="lg-ar dn">▼ SELL</span><span class="lg zone">TP/SL-sone</span></div>
-    <canvas id="main-canvas" class="cv-main"></canvas>
-    <div class="legend"><span class="lg rsi">RSI (14)</span><span id="rsi-now" class="muted"></span></div>
-    <canvas id="rsi-canvas" class="cv-rsi"></canvas>
-  </section>
 
-  <section id="chat" class="card chat-card" data-view="ai">
-    <div class="card-head">
-      <div class="chat-title"><div class="logo sm" aria-hidden="true">AI</div><div><h2>Mario AI <span id="chat-mode" class="mode" hidden>Claude</span></h2><p class="muted small">Spør om trading, appen eller markedet nå</p></div></div>
-      <button id="chat-clear" class="btn tiny">Ny samtale</button>
+    <div class="card">
+      <div class="card-head"><h2>Morgensjekk</h2><span id="sjekk-ok" class="pill" hidden>✓ Lagret</span></div>
+      <div class="q"><label>Søvn i natt <b id="v-sovn">8 t</b></label><input type="range" id="i-sovn" min="3" max="12" step="0.5" value="8"></div>
+      <div class="q"><label>Søvnkvalitet</label><div class="scale" data-k="kval"></div></div>
+      <div class="q"><label>Energi</label><div class="scale" data-k="energi"></div></div>
+      <div class="q"><label>Støl / vondt i kroppen</label><div class="scale" data-k="stol" data-inv="1"></div></div>
+      <div class="q"><label>Humør / motivasjon</label><div class="scale" data-k="humor"></div></div>
+      <button id="lagre-sjekk" class="btn primary block">Lagre innsjekk</button>
     </div>
-    <div id="chat-log" class="chat-log" aria-live="polite"></div>
-    <div id="chat-sugg" class="chat-sugg"></div>
-    <form id="chat-form" class="chat-form" autocomplete="off">
-      <input id="chat-in" type="text" placeholder="Skriv et spørsmål…" enterkeyhint="send" aria-label="Spørsmål til Mario AI">
-      <button class="btn primary" aria-label="Send">Send</button>
-    </form>
-    <p id="chat-note" class="note">Mario AI bruker appens egne data. Den gir ikke finansiell rådgivning og kan aldri handle for deg.</p>
+
+    <div class="card">
+      <div class="card-head"><h2>Dagens utfordring</h2><span class="pill gold">⚽ Ferdighet</span></div>
+      <h3 id="utf-tittel"></h3>
+      <p id="utf-tekst" class="muted"></p>
+      <button id="utf-ok" class="btn block">Fullført ✓</button>
+    </div>
+
+    <div class="grid2">
+      <div class="card tile"><span class="muted small">💧 Vann</span><b id="t-vann">0 / 10</b><div class="bar"><i id="b-vann"></i></div>
+        <div class="row"><button class="btn tiny" data-vann="-1">−</button><button class="btn tiny primary" data-vann="1">+ glass</button></div></div>
+      <div class="card tile"><span class="muted small">🥚 Protein</span><b id="t-prot">0 / 100 g</b><div class="bar"><i id="b-prot"></i></div>
+        <button class="btn tiny" data-goto="kost">Legg til mat</button></div>
+      <div class="card tile"><span class="muted small">🏃 Belastning 7 d</span><b id="t-last">0</b><span class="small" id="t-acwr"></span></div>
+      <div class="card tile"><span class="muted small">😴 Søvn snitt 7 d</span><b id="t-sovn">–</b><span class="small muted" id="t-sovnmal"></span></div>
+    </div>
   </section>
 
-  <section id="skanner" class="card scan-card" data-view="skanner">
-    <div class="card-head"><h2>Markedsskanner</h2><span id="scan-at" class="muted small"></span></div>
-    <div class="bar">
-      <div class="seg" role="group" aria-label="Tidsramme for skanneren">
-        <button data-stf="60">1t</button>
-        <button data-stf="240">4t</button>
+  <!-- ============ TRENING ============ -->
+  <section id="v-trening" class="view" hidden>
+    <div class="card">
+      <div class="card-head"><h2>Logg økt</h2></div>
+      <div class="chips" id="okt-type"></div>
+      <div class="q"><label>Varighet <b id="v-min">60 min</b></label><input type="range" id="i-min" min="10" max="150" step="5" value="60"></div>
+      <div class="q"><label>Hvor hardt var det? <b id="v-rpe">6 / 10</b></label><input type="range" id="i-rpe" min="1" max="10" step="1" value="6">
+        <p class="muted small" id="rpe-txt"></p></div>
+      <input id="i-notat" class="inp" placeholder="Notat (valgfritt) – f.eks. «scoret 2, svak fot bedre»">
+      <button id="lagre-okt" class="btn primary block">Lagre økt</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Belastning siste 14 dager</h2></div>
+      <div id="last-chart" class="chart"></div>
+      <p id="last-txt" class="small muted"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Øvelsesbank</h2></div>
+      <div class="chips" id="ov-kat"></div>
+      <div id="ov-liste"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Rekorder</h2></div>
+      <div id="rekorder"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Siste økter</h2></div>
+      <div id="okt-liste"></div>
+    </div>
+  </section>
+
+  <!-- ============ SØVN ============ -->
+  <section id="v-sovn" class="view" hidden>
+    <div class="card">
+      <div class="card-head"><h2>Logg søvn</h2></div>
+      <div class="grid2 tight">
+        <label class="small muted">La meg<input type="time" id="i-legg" class="inp" value="22:30"></label>
+        <label class="small muted">Sto opp<input type="time" id="i-opp" class="inp" value="07:00"></label>
       </div>
-      <button id="scan-btn" class="btn tiny">Skann nå</button>
+      <p class="center"><b id="sovn-timer" class="big">8 t 30 min</b></p>
+      <div class="q"><label>Kvalitet</label><div class="scale" data-k="skval"></div></div>
+      <button id="lagre-sovn" class="btn primary block">Lagre natten</button>
     </div>
-    <p class="muted small">Samme analyse som for BTC, kjørt på 10 mynter. Sortert etter hva som er mest interessant. Trykk på en mynt for detaljer.</p>
-    <div id="scan-out" class="scan-list"></div>
-    <p class="note">Spot uten belåning: SELL betyr å selge en mynt du allerede eier.</p>
+    <div class="card">
+      <div class="card-head"><h2>Siste 14 netter</h2></div>
+      <div id="sovn-chart" class="chart"></div>
+      <p id="sovn-txt" class="small muted"></p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Søvn = gratis prestasjon</h2></div>
+      <ul class="tips">
+        <li><b>Samme leggetid hver dag</b> – også i helgene. Kroppen elsker rytme.</li>
+        <li><b>Skjerm av 30–60 min før</b> du legger deg. Lyset holder hjernen våken.</li>
+        <li><b>Mørkt, kjølig og stille</b> soverom (ca. 18 °C).</li>
+        <li><b>Ikke koffein</b> (energidrikk, cola, kaffe) etter kl. 14.</li>
+        <li><b>Natten før kamp</b> er viktig, men <b>to netter før</b> er enda viktigere – da lader du opp.</li>
+        <li>En <b>powernap på 20 min</b> etter skolen kan gi ekstra energi før trening.</li>
+      </ul>
+    </div>
   </section>
 
-  <section id="analyse" class="card signal-card" data-view="hjem">
-    <div class="card-head">
-      <h2>AI-analyse</h2>
-      <span id="analysed-at" class="muted small"></span>
+  <!-- ============ KOSTHOLD ============ -->
+  <section id="v-kost" class="view" hidden>
+    <div class="card">
+      <div class="card-head"><h2>Dagens måltider</h2><span class="pill" id="mat-sum">0 / 6</span></div>
+      <div id="maltider" class="checks"></div>
     </div>
-    <div class="sig-hero">
-      <div id="ring" class="ring" style="--p:0" data-sig="WAIT">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <circle class="trk" cx="60" cy="60" r="52" pathLength="100"/>
-          <circle class="val" cx="60" cy="60" r="52" pathLength="100"/>
-          <line class="mk" x1="60" y1="1" x2="60" y2="15" transform="rotate(306 60 60)"/>
-        </svg>
-        <div class="ring-in"><div id="signal" class="signal wait">WAIT</div><b id="conf-val">0 %</b><small>sikkerhet</small></div>
+    <div class="card">
+      <div class="card-head"><h2>Protein i dag</h2><b id="prot-sum">0 g</b></div>
+      <div class="bar big"><i id="b-prot2"></i></div>
+      <p class="small muted" id="prot-mal"></p>
+      <div id="mat-knapper" class="foods"></div>
+      <button id="prot-null" class="btn tiny ghost">Nullstill i dag</button>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Vann</h2><b id="vann-sum">0 glass</b></div>
+      <div id="glass" class="glasses"></div>
+      <p class="small muted">Mål: 10 glass (2,5 dl) – mer på treningsdager og når det er varmt. Urinen skal være lys gul.</p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Kampdag-plan</h2></div>
+      <ol class="tips">
+        <li><b>3–4 timer før:</b> stort måltid med karbohydrater – pasta, ris, poteter eller brød + litt protein (kylling, fisk, egg).</li>
+        <li><b>1–2 timer før:</b> lett mellommåltid – banan, yoghurt, brødskive med syltetøy.</li>
+        <li><b>Drikk</b> 4–6 dl vann de siste 2 timene.</li>
+        <li><b>Pausen:</b> vann og gjerne en banan eller sportsdrikk.</li>
+        <li><b>Innen 30–60 min etter:</b> protein + karbo – sjokolademelk, skyr med müsli, eller middag.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ============ PROFIL ============ -->
+  <section id="v-profil" class="view" hidden>
+    <div class="card">
+      <div class="card-head"><h2>Profil</h2></div>
+      <label class="small muted">Navn<input id="p-navn" class="inp"></label>
+      <div class="grid2 tight">
+        <label class="small muted">Fødselsår<input id="p-aar" class="inp" type="number" inputmode="numeric" placeholder="2009"></label>
+        <label class="small muted">Vekt (kg)<input id="p-vekt" class="inp" type="number" inputmode="decimal" placeholder="65"></label>
       </div>
-      <div class="sig-side">
-        <p id="sig-sub" class="sig-sub">Venter på data…</p>
-        <div class="count"><div class="count-top"><small>Neste analyse om</small><b id="cd">–</b></div><div class="meter"><i id="cd-bar"></i></div></div>
-        <div class="chips">
-          <span id="trend" class="chip">Trend –</span>
-          <span id="momentum" class="chip">Momentum –</span>
-          <span id="htf" class="chip">Større trend –</span>
-        </div>
-      </div>
+      <label class="small muted">Posisjon<select id="p-pos" class="inp">
+        <option value="">Velg…</option><option>Keeper</option><option>Midtstopper</option><option>Back / vingback</option>
+        <option>Sentral midtbane</option><option>Offensiv midtbane</option><option>Ving</option><option>Spiss</option></select></label>
+      <label class="small muted">Mitt store mål<input id="p-mal" class="inp" placeholder="F.eks. spille på A-laget / proff"></label>
+      <button id="p-lagre" class="btn primary block">Lagre profil</button>
+      <p class="small muted" id="p-info"></p>
     </div>
-    <p class="muted small ring-help">Ringen viser sikkerheten. Streken ved 60 % er kravet for et signal.</p>
-    <div id="plan" class="plan" hidden>
-      <div><span>Inngang</span><b id="p-entry"></b></div>
-      <div><span>Stop-loss</span><b id="p-stop" class="dn"></b></div>
-      <div><span>Take-profit</span><b id="p-tp" class="up"></b></div>
-      <div><span>Risiko/belønning</span><b id="p-rr"></b></div>
+
+    <div class="card">
+      <div class="card-head"><h2>Koblinger</h2></div>
+      <div class="conn"><span class="cicon whoop">W</span><div><b>WHOOP</b><p class="small muted">Hent restitusjon, søvn, strain og økter automatisk. Kommer i neste steg.</p></div><span class="pill">Snart</span></div>
+      <div class="conn"><span class="cicon">⚽</span><div><b>Fotball-apper</b><p class="small muted">Si fra hvilke apper du bruker, så ser vi på hva som kan kobles på.</p></div><span class="pill">Snart</span></div>
     </div>
-    <h3>Begrunnelse</h3>
-    <ul id="reasons" class="reasons"></ul>
-    <div id="watch-wrap" hidden>
-      <h3>Hva jeg følger med på</h3>
-      <ul id="watch" class="reasons"></ul>
+
+    <div class="card">
+      <div class="card-head"><h2>Dataene dine</h2></div>
+      <p class="small muted">Alt lagres bare på denne telefonen. Ta en sikkerhetskopi av og til.</p>
+      <div class="row"><button id="eksport" class="btn">Lagre kopi</button><label class="btn">Hent kopi<input type="file" id="import" accept=".json,application/json" hidden></label></div>
+      <button id="slett" class="btn ghost danger block">Slett alle data</button>
     </div>
-    <button id="use-plan" class="btn ghost" hidden>Bruk nivåene i risikokalkulatoren</button>
-    <button id="robot-btn" class="btn primary robot-btn" hidden>🤖 Send til roboten…</button>
-    <p class="note">Spot uten belåning: SELL betyr å selge mynten du allerede eier, ikke shorting.</p>
+    <p class="center small muted">Mario Fotball <span id="ver"></span> · Ikke medisinske råd – snakk med trener, lege eller fysio ved skader.</p>
   </section>
-
-  <section class="card stats-card" data-view="hjem">
-    <h2>Indikatorer</h2>
-    <div id="stats" class="stats"></div>
-  </section>
-
-  <section id="radar" class="card radar-card" data-view="hjem">
-    <div class="card-head"><h2>AI-radar</h2><span id="radar-at" class="muted small"></span></div>
-    <p class="muted small">AI-en følger med på 10 mynter og viser det som er verdt å se på: RSI-nivåer, brudd, kraftig volum, trendskifter og oppsett som nærmer seg. <b>Dette er ikke kjøpssignaler.</b></p>
-    <div id="radar-list" class="radar-list"></div>
-    <button class="btn ghost" data-go="skanner">Åpne skanneren</button>
-  </section>
-
-  <section id="stat" class="card stat-card" data-view="journal">
-    <div class="card-head"><h2>Statistikk</h2>
-      <div class="seg" role="group" aria-label="Velg statistikk"><button data-eq="me">Mine handler</button><button data-eq="bt">Strategien</button></div>
-    </div>
-    <div id="stat-tiles" class="tiles"></div>
-    <div id="eq" class="eq"></div>
-    <p id="stat-note" class="muted small"></p>
-  </section>
-
-  <section id="risiko" class="card risk-card" data-view="journal">
-    <h2>Risikokalkulator</h2>
-    <form id="risk-form" class="form" autocomplete="off">
-      <label>Kontostørrelse (EUR)<input id="r-bal" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
-      <label>Risiko per handel (%)<input id="r-pct" type="number" inputmode="decimal" min="0.1" max="2" step="0.1" value="2"></label>
-      <label>Retning
-        <select id="r-dir"><option value="1">BUY (kjøp)</option><option value="-1">SELL (selg mynt du eier)</option></select>
-      </label>
-      <label>Gebyr per side (%)<input id="r-fee" type="number" inputmode="decimal" min="0" step="0.01" value="0.40"></label>
-      <label>Inngang (EUR)<input id="r-entry" type="number" inputmode="decimal" step="any"></label>
-      <label>Stop-loss (EUR)<input id="r-stop" type="number" inputmode="decimal" step="any"></label>
-      <label>Take-profit (EUR)<input id="r-tp" type="number" inputmode="decimal" step="any"></label>
-    </form>
-    <button id="practice" type="button" class="btn ghost">Fyll inn øvingsforslag</button>
-    <p id="practice-note" class="practice-note" hidden></p>
-    <div id="risk-out" class="risk-out"></div>
-    <div id="rr-bar" class="rr-bar"><i class="rk"></i><i class="rw"></i></div>
-    <button id="sim-btn" class="btn primary" disabled>Simuler handel…</button>
-    <p class="note">Ingen ekte ordre sendes. Alt er papirhandel til du selv velger noe annet.</p>
-  </section>
-
-  <section class="card pos-card" data-view="journal">
-    <div class="card-head"><h2>Simulerte handler</h2><span id="pnl-total" class="muted small"></span></div>
-    <div id="positions"></div>
-  </section>
-
-  <section id="varsler" class="card push-card" data-view="innstillinger">
-    <h2>Varsler</h2>
-    <p id="push-status" class="muted small">Sjekker…</p>
-    <button id="push-on" class="btn primary" hidden>Slå på varsler</button>
-    <div id="push-setup" hidden>
-      <div class="btn-row">
-        <button id="push-test" class="btn ghost">Test på telefonen</button>
-        <button id="push-off" class="btn ghost">Slå av varsler</button>
-      </div>
-      <!-- Varsel-nøkkelen er skjult. Trengs bare hvis varslene må settes opp på nytt. -->
-      <div id="push-key" hidden>
-        <p class="small">Lim nøkkelen inn i GitHub som en <b>secret</b> med navnet <code>VARSEL_NOKKEL</code>. Den er hemmelig – ikke del den med andre.</p>
-        <textarea id="push-sub" readonly rows="4" aria-label="Varsel-nøkkel"></textarea>
-        <button id="push-copy" class="btn">Kopier nøkkel</button>
-        <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
-      </div>
-    </div>
-    <p class="note">Varsler sendes ved BUY/SELL på 1t og 4t for 10 mynter, og fra AI-radaren på 4t. Appen handler aldri selv – du kontrollerer og godkjenner alt.</p>
-  </section>
-
-  <section id="robot" class="card robot-card" data-view="innstillinger">
-    <div class="card-head"><h2>🤖 Robot (steg 2)</h2><button id="rb-refresh" class="btn tiny">Oppdater</button></div>
-    <p id="rb-status" class="small">Sjekker…</p>
-    <div id="rb-setup" hidden>
-      <p class="small">Velg en PIN-kode (4–8 siffer). Du må skrive den hver gang du godkjenner en ordre. Telefonen lager samtidig en egen nøkkel som ikke kan kopieres ut.</p>
-      <div class="form">
-        <label>PIN-kode<input id="rb-pin1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></label>
-        <label>Gjenta PIN<input id="rb-pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></label>
-      </div>
-      <p id="rb-msg" class="dn small"></p>
-      <button id="rb-make" class="btn primary">Lag ordre-nøkkel</button>
-    </div>
-    <div id="rb-keybox" hidden>
-      <p class="small">Lim dette inn på GitHub som en <b>secret</b> med navnet <code>ORDRE_NOKKEL</code>. Den inneholder ikke PIN-koden din, bare et fingeravtrykk av den.</p>
-      <textarea id="rb-secret" readonly rows="3" aria-label="Ordre-nøkkel"></textarea>
-      <div class="btn-row">
-        <button id="rb-copy" class="btn">Kopier ordre-nøkkel</button>
-        <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
-      </div>
-    </div>
-    <button id="rb-ovelse" class="btn primary block" hidden>🧪 Øv med roboten (lekepenger)</button>
-    <div id="rb-ctrl" class="btn-row" hidden>
-      <button id="rb-stop" class="btn danger-ghost">🛑 Stopp roboten</button>
-      <button id="rb-start" class="btn" hidden>Slå på roboten…</button>
-      <button id="rb-new" class="btn ghost">Ny ordre-nøkkel</button>
-    </div>
-    <p class="note">Roboten kjøper bare (BUY) på spot, på 1t og 4t, og aldri uten at du godkjenner med PIN. Kraken-nøkkelen ligger bare på serveren din, uten rett til uttak. Standard er <b>tørrkjøring</b>: ingen ekte ordre.</p>
-  </section>
-
-  <section id="claude" class="card claude-card" data-view="innstillinger" data-off="1" hidden>
-    <h2>Claude-chat</h2>
-    <p id="cl-status" class="small">Sjekker…</p>
-    <div id="cl-setup" hidden>
-      <p class="small">Chat-koden gjør at bare <b>din</b> app kan bruke Claude-nøkkelen. Lim den inn i GitHub som en <b>secret</b> med navnet <code>CHAT_KODE</code>.</p>
-      <textarea id="cl-code" readonly rows="2" aria-label="Chat-kode"></textarea>
-      <div class="btn-row">
-        <button id="cl-copy" class="btn">Kopier chat-kode</button>
-        <a class="btn ghost link" href="https://github.com/Kattepu/mario-ai-trader/settings/secrets/actions/new">Åpne GitHub secrets</a>
-      </div>
-    </div>
-    <button id="cl-new" class="btn ghost" hidden>Lag ny chat-kode</button>
-    <p class="note">Claude-nøkkelen ligger bare på serveren din hos Cloudflare – aldri i appen. Spørsmålet ditt og et sammendrag av markedsdataene sendes til Claude når du chatter.</p>
-  </section>
-
-
-  <section class="card watch-card" data-view="innstillinger">
-    <h2>AI-overvåking</h2>
-    <p class="small">En robot på GitHub sjekker markedet <b>hvert 15. minutt</b>, også når telefonen er låst og appen er lukket.</p>
-    <ul class="reasons">
-      <li class="pos"><b>BUY/SELL-signaler</b> på 1t og 4t for alle 10 myntene. Eget varsel med inngang, stop-loss og take-profit.</li>
-      <li class="neu"><b>AI-radar</b> på 4t, samlet i ett varsel per candle: RSI under 30 / over 70, brudd gjennom motstand eller støtte med volum, volum over 2,5× snittet, trendskifte, og oppsett som nærmer seg et signal.</li>
-      <li class="neu">Samme hendelse varsles ikke på nytt før det har gått 6 candles (1 døgn på 4t).</li>
-      <li class="neg">Den handler aldri. Du kontrollerer og godkjenner alt selv.</li>
-    </ul>
-    <p class="muted small">Mynter: <span id="coin-list"></span>. Endres i <code>js/coins.js</code>. Radaren for 1t vises bare i appen, fordi den gir for mange varsler.</p>
-  </section>
-
-  <section class="card about-card" data-view="innstillinger">
-    <h2>Om appen</h2>
-    <button id="guide-open" class="btn ghost guide-btn">Vis guiden igjen</button>
-    <ul class="reasons">
-      <li class="pos">Bare offentlig markedsdata fra Kraken. Ingen API-nøkler, ingen innlogging.</li>
-      <li class="pos">Ingen automatisk handel, ingen uttak, ingen futures eller belåning.</li>
-      <li class="pos">All handel er simulert (papirhandel) og må godkjennes av deg.</li>
-      <li class="neu">Alt du lagrer (logg, handler, innstillinger) ligger bare på denne telefonen.</li>
-    </ul>
-  </section>
-
-
-  <section id="robot-journal" class="card" data-view="journal" data-off="1" hidden>
-    <div class="card-head"><h2>🤖 Robot-handler</h2><span id="rb-sum" class="small"></span></div>
-    <div id="rb-trades"></div>
-  </section>
-
-  <section id="logg" class="card log-card" data-view="journal">
-    <div class="card-head"><h2>Signallogg</h2><button id="clear-log" class="btn tiny">Tøm</button></div>
-    <p class="muted small">Analysen kjører på hver lukket <span class="tf-name">15m</span>-candle. Utfall sjekkes mot senere candles.</p>
-    <label class="check small"><input type="checkbox" id="log-wait"> Vis også WAIT</label>
-    <div class="scroll"><table class="stack log">
-      <thead><tr><th>Tid</th><th>Signal</th><th>Pris</th><th>Sikkerhet</th><th>Utfall</th></tr></thead>
-      <tbody id="log-body"></tbody>
-    </table></div>
-  </section>
-
-  <section class="card bt-card" data-view="journal">
-    <h2>Test strategien på historikk</h2>
-    <p class="muted small">Kjører analysen candle for candle på de siste <span id="bt-span">~7 dagene</span>, uten å se inn i fremtiden, og sjekker om stop-loss eller take-profit ble nådd først.</p>
-    <div class="btn-row">
-      <button id="bt-btn" class="btn ghost">Test på BTC</button>
-      <button id="bt-multi" class="btn ghost">Test på 10 mynter</button>
-    </div>
-    <div id="bt-out"></div>
-  </section>
-
 </main>
 
-<footer class="foot">
-  <p>Mario AI Trader v1.24 · Offentlig markedsdata fra Kraken · Ingen API-nøkler · Ingen automatisk handel.</p>
-  <p>Dette er et hjelpemiddel, ikke finansiell rådgivning. Krypto er svært volatilt.</p>
-</footer>
-
-<nav class="tabs" aria-label="Faner">
-  <button data-tab="hjem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16v-4M10 16V8M14 16v-6M18 16V5"/></svg><span>Hjem</span></button>
-  <button data-tab="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span>AI</span></button>
-  <button data-tab="skanner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><circle cx="11.5" cy="11.5" r="3"/><path d="M14 14l2.5 2.5"/></svg><span>Skanner</span><i id="scan-dot" class="dot" hidden></i></button>
-  <button data-tab="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/></svg><span>Journal</span></button>
-  <button data-tab="innstillinger"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Innstillinger</span></button>
+<nav class="tabs">
+  <button data-tab="idag" class="on"><span>🏠</span>I dag</button>
+  <button data-tab="trening"><span>⚽</span>Trening</button>
+  <button data-tab="sovn"><span>😴</span>Søvn</button>
+  <button data-tab="kost"><span>🥗</span>Kosthold</button>
+  <button data-tab="profil"><span>👤</span>Profil</button>
 </nav>
 
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="toast" class="toast" hidden></div>
+<div id="update" class="update" hidden>Ny versjon klar <button id="update-btn" class="btn tiny primary">Oppdater</button></div>
 
-<dialog id="guide" class="dlg guide">
-  <div class="slide">
-    <div class="g-art">👋</div>
-    <h2>Velkommen, Mario!</h2>
-    <p>Dette er din egen AI-trader. Den følger med på <b>10 mynter</b> på Kraken, finner gode oppsett og hjelper deg å handle med kontroll.</p>
-    <p class="muted small">Ta 30 sekunder og se hvordan den virker.</p>
-  </div>
-  <div class="slide" hidden>
-    <div class="g-art">📈</div>
-    <h2>Hjem</h2>
-    <p><b>Trykk på en mynt</b> i stripen øverst for å se chart og analyse for den. Prisen blinker grønt eller rødt når den endrer seg.</p>
-    <p>I chartet viser <b class="up">▲ BUY</b> og <b class="dn">▼ SELL</b> tidligere signaler. Den grønne sonen er take-profit, den røde er stop-loss.</p>
-  </div>
-  <div class="slide" hidden>
-    <div class="g-art">🎯</div>
-    <h2>AI-analysen</h2>
-    <p>Ringen viser hvor <b>sikker</b> analysen er. Først over <b>60 %</b> og med alle regler oppfylt blir det BUY eller SELL. Ellers står det <b>WAIT</b> – og det er helt normalt.</p>
-    <p>Nedtellingen viser når neste candle lukker og analysen kjøres igjen. Bruk <b>4t</b> for flest gode signaler.</p>
-  </div>
-  <div class="slide" hidden>
-    <div class="g-art">🤖</div>
-    <h2>AI, Skanner og Journal</h2>
-    <p><b>AI</b>: spør Mario AI om alt – også «var det noen signaler i natt?».<br><b>Skanner</b>: alle 10 mynter sortert etter hva som er mest interessant.<br><b>Journal</b>: risikokalkulator, papirhandel og statistikk med kontokurve.</p>
-  </div>
-  <div class="slide" hidden>
-    <div class="g-art">🛡️</div>
-    <h2>Du har kontrollen</h2>
-    <ul class="reasons">
-      <li class="pos">Maks 2 % risiko per handel</li>
-      <li class="pos">Bare spot – ingen belåning eller futures</li>
-      <li class="pos">Ingen handel uten at du godkjenner</li>
-      <li class="pos">Ingen API-nøkler. Appen kan aldri handle eller ta ut penger</li>
-    </ul>
-  </div>
-  <div id="g-dots" class="g-dots"></div>
-  <div class="dlg-btns">
-    <button id="g-skip" class="btn ghost">Hopp over</button>
-    <button id="g-next" class="btn primary">Neste</button>
-  </div>
-</dialog>
-
-<dialog id="rb-dlg" class="dlg">
-  <h2>Godkjenn ordre</h2>
-  <div id="rb-dlg-body"></div>
-  <div id="rb-form" hidden>
-    <label class="small muted">PIN-kode<input id="rb-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
-    <label class="check"><input type="checkbox" id="rb-ok"> Jeg har kontrollert ordren og godkjenner den.</label>
-  </div>
-  <div class="dlg-btns">
-    <button id="rb-cancel" class="btn ghost">Avbryt</button>
-    <button id="rb-go" class="btn primary" disabled hidden>Send</button>
-  </div>
-</dialog>
-
-<dialog id="confirm" class="dlg">
-  <form method="dialog" id="confirm-form">
-    <h2>Godkjenn simulert handel</h2>
-    <div id="confirm-body" class="confirm-body"></div>
-    <label class="check"><input type="checkbox" id="confirm-ok"> Jeg har kontrollert nivåene og godkjenner denne simulerte handelen manuelt.</label>
-    <div class="dlg-btns">
-      <button value="cancel" class="btn ghost">Avbryt</button>
-      <button value="ok" id="confirm-go" class="btn primary" disabled>Godkjenn</button>
-    </div>
-  </form>
-</dialog>
-
-<script src="js/coins.js"></script>
-<script src="js/indicators.js"></script>
-<script src="js/analysis.js"></script>
-<script src="js/kraken.js"></script>
-<script src="js/demo.js"></script>
-<script src="js/chart.js"></script>
-<script src="js/assistant.js"></script>
-<script src="js/robot.js"></script>
-<script src="js/app.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

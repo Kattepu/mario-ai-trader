@@ -1,5 +1,0 @@
-# Mario AI – chat-server på Cloudflare (gratis plan holder godt)
-name = "mario-ai"
-main = "src/index.js"
-compatibility_date = "2026-11-01"
-workers_dev = true
