@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.5';
+  const VER = 'f1.6';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -417,6 +417,12 @@
     $('p-navn').value = p.navn || ''; $('p-fodt').value = p.fodt || ''; $('p-vekt').value = p.vekt || ''; $('p-pos').value = p.pos || ''; $('p-mal').value = p.mal || '';
     $('p-klubb').value = p.klubb || ''; $('p-liga').value = p.liga || ''; $('p-fot').value = p.fot || ''; $('p-kamp').value = p.kamp || '';
     const a = alder();
+    $('sp-ava').textContent = (p.navn || 'M').trim()[0].toUpperCase();
+    $('sp-navn').textContent = p.navn || 'Mario';
+    $('sp-sub').textContent = [p.pos, p.klubb, p.liga].filter(Boolean).join(' · ') || 'Fyll inn profilen under';
+    $('sp-alder').textContent = a == null ? '–' : a;
+    $('sp-mal').hidden = !p.mal; $('sp-mal').textContent = '🎯 ' + (p.mal || '');
+    $('pm-sovn').textContent = nb(sovnMal(), 1) + ' t'; $('pm-prot').textContent = protMal() + ' g'; $('pm-vann').textContent = VANN_MAL + ' glass';
     $('p-info').textContent = `Søvnmål: ${nb(sovnMal(), 1)} t${a != null ? ` (alder ${a})` : ''} · Proteinmål: ${protMal()} g · Vann: ${VANN_MAL} glass`;
     $('top-sub').textContent = [p.pos, p.klubb].filter(Boolean).join(' · ') || (p.mal ? '🎯 ' + p.mal : 'Bli den beste versjonen av deg selv');
   }

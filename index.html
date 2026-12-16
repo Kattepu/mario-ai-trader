@@ -166,27 +166,45 @@
 
   <!-- ============ PROFIL ============ -->
   <section id="v-profil" class="view" hidden>
-    <div class="card">
-      <div class="card-head"><h2>Profil</h2></div>
-      <label class="small muted">Navn<input id="p-navn" class="inp"></label>
+    <div class="card spiller">
+      <div class="sp-top">
+        <div class="sp-ava" id="sp-ava">M</div>
+        <div class="sp-txt"><h2 id="sp-navn">Mario</h2><p class="muted small" id="sp-sub"></p></div>
+        <div class="sp-nr"><b id="sp-alder">–</b><span>år</span></div>
+      </div>
+      <p class="sp-mal" id="sp-mal" hidden></p>
+      <div class="mal3">
+        <div><span>😴 Søvn</span><b id="pm-sovn">–</b></div>
+        <div><span>🥚 Protein</span><b id="pm-prot">–</b></div>
+        <div><span>💧 Vann</span><b id="pm-vann">–</b></div>
+      </div>
+    </div>
+
+    <div class="card form">
+      <h3 class="sec">Om meg</h3>
+      <label class="small muted">Navn<input id="p-navn" class="inp" autocomplete="given-name"></label>
       <div class="grid2 tight">
         <label class="small muted">Fødselsdato<input id="p-fodt" class="inp" type="date"></label>
-        <label class="small muted">Vekt (kg)<input id="p-vekt" class="inp" type="number" inputmode="decimal" placeholder="65"></label>
+        <label class="small muted">Vekt (kg)<input id="p-vekt" class="inp" type="number" inputmode="decimal" placeholder="73"></label>
       </div>
-      <label class="small muted">Posisjon<select id="p-pos" class="inp">
-        <option value="">Velg…</option><option>Keeper</option><option>Midtstopper</option><option>Høyre back</option><option>Venstre back</option>
-        <option>Sentral midtbane</option><option>Offensiv midtbane</option><option>Høyre ving</option><option>Venstre ving</option><option>Spiss</option></select></label>
+
+      <h3 class="sec">Fotball</h3>
+      <div class="grid2 tight">
+        <label class="small muted">Posisjon<select id="p-pos" class="inp">
+          <option value="">Velg…</option><option>Keeper</option><option>Midtstopper</option><option>Høyre back</option><option>Venstre back</option>
+          <option>Sentral midtbane</option><option>Offensiv midtbane</option><option>Høyre ving</option><option>Venstre ving</option><option>Spiss</option></select></label>
+        <label class="small muted">Sterk fot<select id="p-fot" class="inp"><option value="">Velg…</option><option>Høyre</option><option>Venstre</option><option>Begge</option></select></label>
+      </div>
       <div class="grid2 tight">
         <label class="small muted">Klubb<input id="p-klubb" class="inp" placeholder="Rana FK"></label>
         <label class="small muted">Liga<input id="p-liga" class="inp" placeholder="PostNord-ligaen"></label>
       </div>
-      <div class="grid2 tight">
-        <label class="small muted">Sterk fot<select id="p-fot" class="inp"><option value="">Velg…</option><option>Høyre</option><option>Venstre</option><option>Begge</option></select></label>
-        <label class="small muted">Neste kamp<input id="p-kamp" class="inp" type="date"></label>
-      </div>
+      <label class="small muted">Neste kamp<input id="p-kamp" class="inp" type="date"></label>
+
+      <h3 class="sec">Mål</h3>
       <label class="small muted">Mitt store mål<input id="p-mal" class="inp" placeholder="F.eks. OBOS-ligaen / Eliteserien / proff"></label>
-      <button id="p-lagre" class="btn primary block">Lagre profil</button>
-      <p class="small muted" id="p-info"></p>
+      <button id="p-lagre" class="btn primary block big-btn">Lagre profil</button>
+      <p class="small muted" id="p-info" hidden></p>
     </div>
 
     <div class="card">
