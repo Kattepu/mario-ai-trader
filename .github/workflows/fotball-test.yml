@@ -1,0 +1,10 @@
+name: fotball-test
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q anthropic==2.22.0 && python .github/probe/nokkel.py
