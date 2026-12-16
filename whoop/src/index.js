@@ -314,7 +314,9 @@ export function lesKamprapport(html) {
     if (/<span>Inn: <\/span>/.test(b)) return { side, min, type: 'bytte', inn: pid(/Inn: <\/span>\s*<a href="[^"]*fiksId=(\d+)"/), ut: pid(/Ut: <\/span>\s*<a href="[^"]*fiksId=(\d+)"/) };
     const tekst = avHtml((/class="eventHeading">[^<]*<\/a>\s*<div>([^<]*)<\/div>/.exec(b) || [])[1] || '');
     const spiller = pid(/<a href="[^"]*fiksId=(\d+)" class="eventHeading"/);
-    const type = /selvm/i.test(tekst) ? 'selvmal' : /m[åa]l/i.test(tekst) || ikon === 'SportsAndOutdoors' || ikon === 'SoccerBall' ? 'mal'
+    // «Kampen er slutt» gir kamplengden (90, eller 120 med ekstraomganger). Selvmål har rødt ballikon og teller for motstanderen.
+    if (/kampen er slutt/i.test(tekst) || /<div>\s*Kampen er slutt/i.test(b)) return { side, min, type: 'slutt' };
+    const type = /selvm/i.test(tekst) || /^SportsAndOutdoorsRed|OwnGoal/i.test(ikon) ? 'selvmal' : /m[åa]l/i.test(tekst) || ikon === 'SportsAndOutdoors' || ikon === 'SoccerBall' ? 'mal'
       : /utvis|r[øo]dt/i.test(tekst) || /Red/.test(ikon) ? 'rodt' : /advarsel|gult/i.test(tekst) || /Yellow/.test(ikon) ? 'gult' : 'annet';
     return { side, min, type, spiller, tekst };
   });
@@ -323,8 +325,9 @@ export function lesKamprapport(html) {
 }
 
 // Spilletid, mål og kort for én spiller i en kamprapport
-export function spillerStat(r, pid, lengde = 90) {
+export function spillerStat(r, pid, lengde) {
   if (!r || !pid) return null;
+  if (lengde == null) { const sl = (r.hendelser || []).find(e => e.type === 'slutt' && e.min); lengde = sl && sl.min >= 90 ? sl.min : 90; }
   const alle = ['hjemme', 'borte'].flatMap(k => r[k] ? [...r[k].start.map(x => [k, true, x]), ...r[k].benk.map(x => [k, false, x])] : []);
   const funn = alle.find(x => x[2].id === String(pid)); if (!funn) return { itroppen: false, spilt: false };
   const [lagKey, start] = funn, side = lagKey === 'hjemme' ? 'H' : 'B', ev = r.hendelser.filter(e => e.side === side);
@@ -374,8 +377,8 @@ export async function handle(req, env, deps = {}) {
   }
   if (req.method === 'GET' && path === '/kamprapport') {
     const id = url.searchParams.get('id') || ''; if (!/^\d{5,10}$/.test(id)) return json(req, { ok: false, feil: 'Ugyldig kamp.' }, 400);
-    // ferdigspilte kamper endrer seg sjelden: cache 3 dager, ellers 30 min
-    const d = await hentFotball(env, 'rapport:v2:' + id, `${FB}/fotballdata/kamp/?fiksId=${id}`, c => c.res ? 3 * 864e5 : 30 * 6e4, h => Object.assign({ id }, lesKamprapport(h)), fetchFn);
+    // ferdigspilte kamper kan bli rettet i etterkant: cache 6 timer, ellers 30 min
+    const d = await hentFotball(env, 'rapport:v3:' + id, `${FB}/fotballdata/kamp/?fiksId=${id}`, c => c.res ? 6 * 36e5 : 30 * 6e4, h => Object.assign({ id }, lesKamprapport(h)), fetchFn);
     const pid = url.searchParams.get('spiller');
     if (d.ok && pid && /^\d{3,10}$/.test(pid)) d.meg = spillerStat(d, pid);
     return json(req, d, d.ok ? 200 : 502);

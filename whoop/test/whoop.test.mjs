@@ -176,6 +176,15 @@ await test('fotball.no: kamprapport gir tropp, hendelser og spilletid', async ()
   const rotete = lesKamprapport(RAPPORT.replace(/ class=/g, '\r\n\t  class=').replace(/> /g, '>\r\n\t\t'));
   assert.equal(spillerStat(rotete, '111').min, 78); assert.equal(spillerStat(rotete, '111').mal, 1);
 });
+await test('fotball.no: selvmål gir ikke mål til spilleren, og ekstraomganger gir riktig spilletid', async () => {
+  const r = lesKamprapport(RAPPORT.replace('<span class="endResult">2 - 1</span>', '<span class="endResult">2 - 2</span>').replace('</section>',
+    hend(6, 'homeTeam', 100, '<div class="a_icon" data-icon="SportsAndOutdoorsRed"></div><div class="timelineEventContent"><a href="/fotballdata/person/profil/?fiksId=222" class="eventHeading">Spiss Spissen</a> <div>Selvm&#xE5;l</div></div>')
+    + hend(7, 'homeTeam', 100, '<div class="a_icon" data-icon="SportsAndOutdoorsRed"></div><div class="timelineEventContent"><a href="/fotballdata/person/profil/?fiksId=222" class="eventHeading">Spiss Spissen</a> <div></div></div>')
+    + hend(8, 'homeTeam', 120, '<div class="timelineEventContent"> <div class="eventHeading"></div> <div>Kampen er slutt</div> </div>') + '</section>'));
+  assert.equal(spillerStat(r, '222').mal, 0);
+  assert.equal(r.hendelser.filter(e => e.type === 'selvmal').length, 2);
+  assert.equal(spillerStat(r, '222').min, 120); assert.equal(spillerStat(r, '333').min, 42);
+});
 await test('fotball.no: /lagkamper og /kamprapport henter bare fra fotball.no og cacher', async () => {
   const e = Object.assign(env(), { FOTBALL_LAG: '206540' }); const kall = [];
   const f = async u => { kall.push(u); assert.match(u, /^https:\/\/www\.fotball\.no\/fotballdata\//); return new Response(u.includes('/lag/') ? LAGSIDE : RAPPORT); };

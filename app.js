@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f3.0';
+  const VER = 'f3.1';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -413,21 +413,44 @@
     MF.busy = true; renderMF();
     let nye = 0;
     try {
-      const kamper = (await mfKamper()).filter(k => mfSerie(k) && !D.mfSjekket.includes(k.id) && !D.kamper.some(x => x.fiksKamp === k.id)).slice(-40);
+      // Nye kamper hentes, og kamper som allerede er hentet sjekkes på nytt (fotball.no kan rette rapportene i etterkant).
+      // Første gang etter oppdateringen sjekkes alle; deretter kampene fra de siste 21 dagene.
+      const full = D.mf.sjekkV !== 3, grense = key(new Date(Date.now() - 21 * 864e5));
+      const kamper = (await mfKamper()).filter(k => mfSerie(k) && !D.mfSjekket.includes(k.id)
+        && (!D.kamper.some(x => x.fiksKamp === k.id) || full || k.dato >= grense)).slice(-40);
+      let rettet = 0;
       for (const k of kamper) {
         const r = await mfGet(`/kamprapport?id=${k.id}&spiller=${pid}`), m = r.meg;
         const harTropp = r.hjemme && r.hjemme.start.length;
-        if (!m || !m.spilt) { if (harTropp) D.mfSjekket.push(k.id); continue; }
+        const fins = D.kamper.find(x => x.fiksKamp === k.id);
+        if (!m || !m.spilt) {
+          if (harTropp) D.mfSjekket.push(k.id);
+          // hentet tidligere, men du spilte ikke i følge rapporten: fjern den (med mindre du har lagt den inn selv)
+          if (fins && harTropp && !fins.egen) { D.kamper = D.kamper.filter(x => x !== fins); D.okter = D.okter.filter(o => o.kampId !== k.id); rettet++; }
+          continue;
+        }
         const hjemme = k.hjemme.id === D.mf.lagId, egne = hjemme ? k.res[0] : k.res[1], mot = hjemme ? k.res[1] : k.res[0];
-        const data = { fiksKamp: k.id, min: m.min, mal: m.mal, start: m.start, inn: m.inn, gule: m.gule, rode: m.rode, turnering: k.turnering };
+        const offisiell = { min: m.min, mal: m.mal, start: m.start, inn: m.inn, gule: m.gule, rode: m.rode, res: `${egne}-${mot}`, turnering: k.turnering };
+        if (fins) {
+          // fotball.no bestemmer spilletid, kort og resultat. Mål: det du har rettet selv vinner (f.eks. hvis rapporten mangler et mål).
+          const før = JSON.stringify([fins.min, fins.mal, fins.gule, fins.rode, fins.res, fins.start, fins.inn]);
+          Object.assign(fins, offisiell, fins.egneMal ? { mal: fins.mal } : {}, { nffMal: m.mal });
+          if (JSON.stringify([fins.min, fins.mal, fins.gule, fins.rode, fins.res, fins.start, fins.inn]) !== før) rettet++;
+          const o = D.okter.find(x => x.kampId === k.id && x.notat === 'Kamp (fotball.no)'); if (o) o.min = m.min;
+          continue;
+        }
         const manuellK = D.kamper.find(x => !x.fiksKamp && x.dato === k.dato);
-        if (manuellK) { Object.assign(manuellK, { fiksKamp: k.id, start: m.start, inn: m.inn, gule: m.gule, rode: m.rode, turnering: k.turnering }); if (!manuellK.min) manuellK.min = m.min; if (!manuellK.res) manuellK.res = `${egne}-${mot}`; }
-        else D.kamper.push(Object.assign({ id: Date.now() + nye, dato: k.dato, mot: (hjemme ? k.borte : k.hjemme).navn, hb: hjemme ? 'H' : 'B', res: `${egne}-${mot}`, ass: 0, kar: null, notat: '' }, data));
+        if (manuellK) {
+          // du har lagt inn kampen selv: behold målene og assistene dine, men få offisiell spilletid, kort og resultat
+          Object.assign(manuellK, offisiell, { fiksKamp: k.id, egen: true, nffMal: m.mal, mal: manuellK.mal, egneMal: manuellK.mal !== m.mal });
+        } else D.kamper.push(Object.assign({ id: Date.now() + nye, dato: k.dato, mot: (hjemme ? k.borte : k.hjemme).navn, hb: hjemme ? 'H' : 'B', ass: 0, kar: null, notat: '', nffMal: m.mal }, offisiell, { fiksKamp: k.id }));
         const okt = D.okter.find(o => o.dato === k.dato && (o.type === 'kamp' || o.type === 'fotball'));
         if (okt) okt.type = 'kamp';
         else D.okter.push({ id: Date.now() + 500 + nye, dato: k.dato, type: 'kamp', min: m.min, rpe: 8, notat: 'Kamp (fotball.no)', kampId: k.id });
         nye++;
       }
+      if (full) D.mf.sjekkV = 3;
+      if (rettet) toast(`✓ ${rettet} ${rettet === 1 ? 'kamp' : 'kamper'} rettet etter fotball.no`);
       D.mf.hentet = Date.now(); D.mf.feil = ''; save();
       if (nye) { toast(`⚽ ${nye} ${nye === 1 ? 'kamp' : 'kamper'} hentet fra fotball.no`); renderAll(); } else if (manuell) toast('Kampene er oppdatert ✓');
     } catch (e) { D.mf = Object.assign(D.mf || {}, { feil: e.message }); save(); if (manuell) toast(e.message); }
@@ -435,21 +458,32 @@
   }
   function renderMF() {
     const p = D.profil, koblet = !!p.fiksId, mf = D.mf || {};
-    $('mf-finn').hidden = koblet; $('mf-hent').hidden = !koblet; $('mf-fra').hidden = !koblet;
-    if (koblet) $('mf-tropp').hidden = true;
-    $('mf-finn').textContent = MF.busy && !koblet ? 'Henter troppen…' : '⚽ Finn meg i troppen';
+    $('mf-hent').hidden = !koblet; $('mf-fra').hidden = !koblet;
+    if (koblet && !MF.velger) $('mf-tropp').hidden = true;
+    $('mf-finn').textContent = MF.busy && (MF.velger || !koblet) ? 'Henter troppen…' : koblet ? '🔄 Bytt spiller' : '⚽ Finn meg i troppen';
     $('mf-hent').textContent = MF.busy ? 'Henter…' : 'Hent kamper nå';
     $('mf-pill').textContent = koblet ? (mf.feil ? 'Feil' : 'Koblet til') : 'Ikke koblet'; $('mf-pill').className = 'pill' + (koblet && !mf.feil ? '' : ' gold');
     const antall = D.kamper.filter(k => k.fiksKamp).length;
-    $('mf-status').textContent = koblet ? (mf.feil ? '⚠️ ' + mf.feil : `${p.fiksNavn || 'Deg'} · ${antall} kamper hentet. Spilletid, mål og kort fra kamprapportene legges inn i kamploggen automatisk.`)
+    const fornavn = (p.navn || '').trim().split(/\s+/)[0].toLowerCase();
+    const feilSpiller = koblet && fornavn && p.fiksNavn && !p.fiksNavn.toLowerCase().split(/\s+/).includes(fornavn);
+    if (feilSpiller && !MF.busy) $('mf-finn').textContent = '🔄 Velg riktig spiller';
+    $('mf-status').textContent = feilSpiller ? `⚠️ Appen henter tallene til «${p.fiksNavn}», men navnet ditt er ${p.navn}. Trykk «Velg riktig spiller» og trykk på deg selv.`
+      : koblet ? (mf.feil ? '⚠️ ' + mf.feil : `${p.fiksNavn || 'Deg'} · ${antall} kamper hentet. Spilletid, mål og kort fra kamprapportene legges inn i kamploggen automatisk.`)
       : mf.feil ? '⚠️ ' + mf.feil + ' Prøv «Finn meg i troppen» igjen.' : 'Henter kampene dine fra fotball.no (samme data som i MinFotball): spilletid, mål, kort og resultat – rett inn i kamploggen.';
   }
-  $('mf-finn').addEventListener('click', mfFinn);
+  $('mf-finn').addEventListener('click', () => { MF.velger = true; mfFinn(); });
   $('mf-hent').addEventListener('click', () => mfSync(true));
   $('mf-tropp').addEventListener('click', e => {
     const b = e.target.closest('[data-mfmeg]'); if (!b) return;
-    D.profil.fiksId = b.dataset.mfmeg; D.profil.fiksNavn = b.dataset.navn; D.mfSjekket = []; save();
-    $('mf-tropp').hidden = true; renderMF(); toast(`Koblet til som ${b.dataset.navn} ✓`); mfSync(true);
+    if (D.profil.fiksId && D.profil.fiksId !== b.dataset.mfmeg) {
+      // ny spiller valgt: kamper hentet for den forrige spilleren fjernes (det du har lagt inn selv blir liggende)
+      const gamle = new Set(D.kamper.filter(k => k.fiksKamp && !k.egen).map(k => k.fiksKamp));
+      D.kamper = D.kamper.filter(k => !gamle.has(k.fiksKamp) || k.egen);
+      D.okter = D.okter.filter(o => !(o.kampId && gamle.has(o.kampId)));
+      D.kamper.forEach(k => { if (k.egen) { delete k.nffMal; } });
+    }
+    D.profil.fiksId = b.dataset.mfmeg; D.profil.fiksNavn = b.dataset.navn; D.mfSjekket = []; if (D.mf) D.mf.sjekkV = 0; save();
+    MF.velger = false; $('mf-tropp').hidden = true; renderMF(); toast(`Koblet til som ${b.dataset.navn} ✓`); mfSync(true);
   });
   $('mf-fra').addEventListener('click', () => {
     if (!confirm('Koble fra fotball.no? Kampene som er hentet blir liggende i kamploggen.')) return;
@@ -725,8 +759,8 @@
     $('kl-snitt').innerHTML = ks.length ? (p90 == null ? 'Målpoeng per 90 min vises når du har spilt minst 90 minutter.' : `Målpoeng (mål + assist) per 90 min: <b>${nb(p90, 2)}</b>${p90 >= .5 ? ' – veldig bra for en ving 🔥' : p90 >= .3 ? ' – godt nivå' : ' – mål: 0,3+ per 90'}.`) : 'Logg kampene dine etter hver kamp – karakteren finner du i FotMob eller SofaScore.';
     const liste = D.kamper.slice().sort((a, b) => b.dato.localeCompare(a.dato) || b.id - a.id).slice(0, 20);
     $('kl-liste').innerHTML = liste.map(k => `<div class="list-item"><div class="kar ${karKl(k.kar)}">${k.kar ? nb(k.kar, 1) : '–'}</div><div class="grow"><b>${k.hb === 'B' ? '✈️ ' : '🏠 '}${esc(k.mot || 'Kamp')}</b>${k.res ? ` · <span class="res ${resKl(k.res)}">${esc(k.res)}</span>` : ''}
-      <p class="small muted">${esc(longDate(k.dato))} · ${k.min} min${k.fiksKamp ? (k.start ? ' (start)' : k.inn != null ? ` (inn ${k.inn}')` : '') : ''}${k.mal ? ` · ⚽ ${k.mal}` : ''}${k.ass ? ` · 🅰️ ${k.ass}` : ''}${k.gule ? ' · 🟨'.repeat(Math.min(2, k.gule)) : ''}${k.rode ? ' · 🟥' : ''}${k.notat ? ' · ' + esc(k.notat) : ''}${k.fiksKamp ? ' · <span class="wtag nff">fotball.no</span>' : ''}</p></div>
-      <button class="x" data-kred="${k.id}" aria-label="Legg til karakter og assist">✏️</button><button class="x" data-kdel="${k.id}" aria-label="Slett">×</button></div>`).join('');
+      <p class="small muted">${esc(longDate(k.dato))} · ${k.min} min${k.fiksKamp ? (k.start ? ' (start)' : k.inn != null ? ` (inn ${k.inn}')` : '') : ''}${k.mal ? ` · ⚽ ${k.mal}` : ''}${k.fiksKamp && k.nffMal != null && k.nffMal !== k.mal ? ` <span class="muted">(fotball.no: ${k.nffMal})</span>` : ''}${k.ass ? ` · 🅰️ ${k.ass}` : ''}${k.gule ? ' · 🟨'.repeat(Math.min(2, k.gule)) : ''}${k.rode ? ' · 🟥' : ''}${k.notat ? ' · ' + esc(k.notat) : ''}${k.fiksKamp ? ' · <span class="wtag nff">fotball.no</span>' : ''}</p></div>
+      <button class="x" data-kred="${k.id}" aria-label="Rediger mål, assist og karakter">✏️</button><button class="x" data-kdel="${k.id}" aria-label="Slett">×</button></div>`).join('');
   }
   function fyllKampSkjema() {
     if ($('k-dato').value) return;
@@ -757,6 +791,8 @@
       const k = D.kamper.find(x => String(x.id) === r.dataset.kred); if (!k) return;
       const kar = prompt(`Karakter mot ${k.mot || 'motstander'} (1–10, fra FotMob/SofaScore):`, k.kar != null ? String(k.kar) : '');
       if (kar != null && kar.trim()) { const v = parseFloat(kar.replace(',', '.')); if (isFinite(v) && v >= 1 && v <= 10) k.kar = Math.round(v * 10) / 10; }
+      const mal = prompt(`Antall mål${k.fiksKamp && k.nffMal != null ? ` (fotball.no har registrert ${k.nffMal})` : ''}:`, String(k.mal || 0));
+      if (mal != null && mal.trim()) { const v = parseInt(mal, 10); if (isFinite(v) && v >= 0 && v <= 10) { k.mal = v; k.egneMal = k.nffMal != null && v !== k.nffMal; } }
       const ass = prompt('Antall assist:', String(k.ass || 0));
       if (ass != null && ass.trim()) { const v = parseInt(ass, 10); if (isFinite(v) && v >= 0 && v <= 10) k.ass = v; }
       if (k.fiksKamp) k.redigert = true;
