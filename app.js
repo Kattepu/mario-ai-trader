@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.2';
+  const VER = 'f1.3';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -391,15 +391,27 @@
   let sist = today();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== sist) { sist = today(); renderAll(); } });
 
-  // ---------- offline + oppdateringer ----------
+  // ---------- offline + oppdateringer (skjer av seg selv) ----------
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     let reloading = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
-    navigator.serviceWorker.register('sw.js').then(reg => {
-      const notify = w => { $('update').hidden = false; $('update-btn').onclick = () => { $('update-btn').textContent = 'Oppdaterer…'; w.postMessage('skip'); setTimeout(() => location.reload(), 1500); }; };
-      if (reg.waiting && navigator.serviceWorker.controller) notify(reg.waiting);
-      reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) notify(w); }); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // last på nytt én gang når ny versjon tar over (aldri i løkke)
+      const sist = +sessionStorage.getItem('mf.reload') || 0;
+      if (!reloading && Date.now() - sist > 10000) { reloading = true; sessionStorage.setItem('mf.reload', Date.now()); location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      const skip = w => w && w.postMessage('skip');
+      skip(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed') skip(w); }); });
+      reg.update().catch(() => {});
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     }).catch(() => {});
   }
+  // «Reparer appen»: fjerner lagrede app-filer (ikke dataene dine) og laster på nytt fra nettet.
+  $('reparer').addEventListener('click', async () => {
+    $('reparer').textContent = 'Reparerer…';
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* ok */ }
+    try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* ok */ }
+    location.replace('./?r=' + Date.now());
+  });
 })();

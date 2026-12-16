@@ -1,11 +1,12 @@
-// Mario Fotball – service worker: appen virker uten nett. Data ligger bare på telefonen.
-const VERSION = 'f1.2';
+// Mario Fotball – service worker. Henter alltid nyeste versjon når du har nett,
+// og bruker lagret kopi bare når du er offline. Data ligger bare på telefonen.
+const VERSION = 'f1.3';
 const CACHE = 'mario-fotball-' + VERSION;
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  // Ny versjon tas i bruk med en gang (ingen «Oppdater»-knapp nødvendig).
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  self.skipWaiting(); // ta over med en gang – aldri «vent på oppdatering»
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).catch(() => {}));
 });
 self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -14,5 +15,9 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(r => r || fetch(req)));
+  // Nett først (ny versjon med en gang), lagret kopi hvis du er offline.
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => {
+    if (r.ok) { const c = r.clone(); caches.open(CACHE).then(ca => ca.put(req, c)).catch(() => {}); }
+    return r;
+  }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
 });
