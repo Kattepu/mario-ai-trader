@@ -6,6 +6,11 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
-          echo "== sok"; curl -sL -A "$UA" -w "\nHTTP %{http_code}\n" "https://www.fotball.no/sok/?q=Rana%20FK" | grep -oE '(href="[^"]*fiksId=[0-9]+[^"]*"[^<]{0,80}|HTTP [0-9]+)' | head -30
-          echo "== ranafk.no"; curl -sL -A "$UA" "https://www.ranafk.no/" | grep -oiE 'https?://[^"]*fotball\.no[^"]*' | sort -u | head -20
-          echo "== obos/postnord"; curl -sL -A "$UA" "https://www.fotball.no/fotballdata/turneringer/" | grep -oiE 'href="[^"]*fiksId=[0-9]+"[^<]{0,60}(PostNord|2\. div)[^<]{0,40}' | head -10
+          for id in 206540 210657; do
+            echo "== lag $id"
+            curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/kamper/?fiksId=$id" > p.html
+            grep -oE '<title>[^<]*' p.html | head -2
+            grep -oiE '<h1[^>]*>[^<]*' p.html | head -2
+            grep -oiE '(href|data-[a-z-]+)="[^"]*(calendar|kalender|ics|webcal|excel|export)[^"]*"' p.html | sort -u | head -10
+            grep -oiE '>[^<]{0,40}(PostNord|OBOS|2\. div|Eliteserien)[^<]{0,40}<' p.html | sort -u | head -5
+          done
