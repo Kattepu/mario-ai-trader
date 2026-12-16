@@ -6,17 +6,9 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
-          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/kamp/?fiksId=8987709" > m.html
-          wc -c m.html
-          python3 - <<'PY'
-          import re
-          h=open('m.html',encoding='utf-8').read()
-          h=re.sub(r'<svg.*?</svg>','',h,flags=re.S); h=re.sub(r'<script.*?</script>','',h,flags=re.S); h=re.sub(r'\s+',' ',h)
-          i=[m.start() for m in re.finditer('data-tab="kamphendelser"',h)]
-          print('treff',i)
-          j=i[-1]; print(h[j:j+6000])
-          print('===== RESULTAT')
-          for m in re.finditer(r'(?i)(result|score)[^>]{0,60}>[^<]{0,40}',h):
-              print(m.group(0)[:120])
-          k=h.find('id="7504582"'); print('===== EVENT', k, h[max(0,k-600):k+900])
-          PY
+          mkdir ut
+          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/kamp/?fiksId=8987709" > ut/kamp.html
+          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/kamper/?fiksId=206540" > ut/lagkamper.html
+          ls -la ut
+      - uses: actions/upload-artifact@v4
+        with: { name: fotballhtml, path: ut, retention-days: 1 }
