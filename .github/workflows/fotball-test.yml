@@ -8,4 +8,5 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
+      - run: echo "konto-id satt: ${CLOUDFLARE_ACCOUNT_ID:+ja}"
       - run: python3 .github/probe/kvtest.py

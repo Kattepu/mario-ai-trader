@@ -9,8 +9,13 @@ CF = 'https://api.cloudflare.com/client/v4'
 
 class KV:
     def __init__(self):
-        self.tok, self.konto = os.environ['CLOUDFLARE_API_TOKEN'], os.environ['CLOUDFLARE_ACCOUNT_ID']
-        ns = self._json('GET', f'{CF}/accounts/{self.konto}/storage/kv/namespaces?per_page=100')['result']
+        self.tok, self.konto = os.environ['CLOUDFLARE_API_TOKEN'], os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+        if not self.konto:  # som wrangler: finn kontoen ut fra nøkkelen
+            kontoer = (self._json('GET', f'{CF}/accounts?per_page=50') or {}).get('result') or []
+            if not kontoer:
+                raise SystemExit('Fant ingen Cloudflare-konto for nøkkelen.')
+            self.konto = kontoer[0]['id']
+        ns = (self._json('GET', f'{CF}/accounts/{self.konto}/storage/kv/namespaces?per_page=100') or {}).get('result') or []
         treff = [n for n in ns if 'mario-whoop-db' in n['title']]
         if not treff:
             raise SystemExit('Fant ikke lagringen (KV).')
@@ -27,6 +32,8 @@ class KV:
             except urllib.error.HTTPError as e:
                 if e.code == 404:
                     return None
+                if e.code in (401, 403):
+                    raise SystemExit(f'Cloudflare avviste nøkkelen ({e.code}).')
                 if e.code < 500 and e.code != 429:
                     raise
             except urllib.error.URLError:
@@ -35,7 +42,8 @@ class KV:
         raise RuntimeError('lagringen svarer ikke')
 
     def _json(self, metode, url):
-        return json.loads(self._kall(metode, url))
+        b = self._kall(metode, url)
+        return json.loads(b) if b else None
 
     def _v(self, key):
         return f'{self.base}/values/{urllib.parse.quote(key, safe="")}'
