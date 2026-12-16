@@ -218,3 +218,10 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .foods button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .foods button small { font-size: 11.5px; color: var(--mu); font-weight: 500; }
 .foods button small b { color: var(--gr); float: none; }
+
+.tropp { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 12px; }
+.tropp p { grid-column: 1 / -1; margin: 0 0 2px; }
+.tropp button { border: 1px solid var(--line); background: #0f1716; color: var(--tx); border-radius: 12px; padding: 10px; text-align: left; font: inherit; font-size: 14px; }
+.tropp button b { color: var(--gr); display: inline-block; min-width: 22px; }
+.tropp button.on { border-color: var(--gr); background: rgba(34,197,94,.14); }
+.wtag.nff { color: #f87171; background: rgba(248,113,113,.12); }

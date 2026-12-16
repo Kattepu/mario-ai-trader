@@ -11,6 +11,8 @@
  *   POST /data      restitusjon, søvn, lurer, strain, økter (med pulssoner) og kroppsmål siste 28 dager
  *   POST /logout    kobler fra WHOOP
  *   GET  /kamper    lagets terminliste fra fotball.no (offentlig kalender, FOTBALL_ICS)
+ *   GET  /lagkamper alle lagets kamper med resultat (fotball.no, FOTBALL_LAG)
+ *   GET  /kamprapport?id=…  tropp og hendelser (mål, kort, bytter) for én kamp
  */
 const WHOOP = 'https://api.prod.whoop.com';
 const AUTH_URL = WHOOP + '/oauth/oauth2/auth';
@@ -187,6 +189,93 @@ async function kamper(req, env, fetchFn) {
   }
 }
 
+// ---------- kamper og kamprapporter fra fotball.no (samme data som MinFotball) ----------
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+export const avHtml = t => String(t).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m).replace(/\s+/g, ' ').trim();
+const isoDato = d => { const m = /(\d{2})\.(\d{2})\.(\d{4})/.exec(d); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+
+export function lesLagkamper(html) {
+  const i = html.indexOf('AllMatchesContainer'), del = i >= 0 ? html.slice(i) : html;
+  const ut = [], sett = new Set();
+  for (const rad of del.split(/<tr[\s>]/).slice(1)) {
+    const id = (/\/fotballdata\/kamp\/\?fiksId=(\d+)/.exec(rad) || [])[1];
+    if (!id || sett.has(id)) continue;
+    const td = [...rad.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1]);
+    if (td.length < 6) continue;
+    const lag = s => ({ id: (/lag\/hjem\/\?fiksId=(\d+)/.exec(s) || [])[1] || null, navn: avHtml(s.replace(/<[^>]+>/g, '')) });
+    const res = /(\d+)\s*-\s*(\d+)/.exec(td[4].replace(/<[^>]+>/g, ''));
+    const dato = isoDato(td[0].replace(/<[^>]+>/g, ''));
+    if (!dato) continue;
+    sett.add(id);
+    ut.push({ id, dato, tid: avHtml(td[2].replace(/<[^>]+>/g, '')), hjemme: lag(td[3]), borte: lag(td[5]), res: res ? [+res[1], +res[2]] : null,
+      bane: td[6] ? avHtml(td[6].replace(/<[^>]+>/g, '')) : '', turnering: td[7] ? avHtml(td[7].replace(/<[^>]+>/g, '')) : '' });
+  }
+  return ut.sort((a, b) => (a.dato + a.tid).localeCompare(b.dato + b.tid));
+}
+
+const SPILLER = /(?:<div class="playerNumber">\s*(\d+)\s*<\/div>\s*)?<a href="\/fotballdata\/person\/profil\/\?fiksId=(\d+)" class="playerName">([^<]*)<\/a>/g;
+export function lesKamprapport(html) {
+  const res = /class="endResult">\s*(\d+)\s*-\s*(\d+)/.exec(html);
+  const lag = side => {
+    const a = html.indexOf(side + 'TeamWrapper'); if (a < 0) return null;
+    let b = side === 'home' ? html.indexOf('awayTeamWrapper', a) : html.indexOf('</ul>', a); if (b < 0) b = html.length;
+    const del = html.slice(a, b), k = del.indexOf('Innbyttere:');
+    const spillere = t => [...t.matchAll(SPILLER)].map(m => ({ nr: m[1] ? +m[1] : null, id: m[2], navn: avHtml(m[3]) }));
+    return { navn: avHtml((/<h3>([^<]*)<\/h3>/.exec(del) || [])[1] || ''), start: spillere(k < 0 ? del : del.slice(0, k)), benk: k < 0 ? [] : spillere(del.slice(k)) };
+  };
+  const h0 = html.indexOf('class="a_matchTimeline'), h1 = h0 < 0 ? -1 : html.indexOf('tabulatedContentWrapper', h0);
+  const tl = h0 < 0 ? '' : html.slice(h0, h1 < 0 ? undefined : h1);
+  const hendelser = tl.split(/<div id="\d+" class="timelineEventLine /).slice(1).map(b => {
+    const side = b.startsWith('homeTeam') ? 'H' : 'B';
+    const mm = /timelineMinute">\s*(\d+)(?:\s*\+\s*(\d+))?/.exec(b), min = mm ? +mm[1] + (mm[2] ? +mm[2] : 0) : null;
+    const ikon = (/data-icon="([A-Za-z0-9]+)"/.exec(b) || [])[1] || '';
+    const pid = re => (re.exec(b) || [])[1] || null;
+    if (/<span>Inn: <\/span>/.test(b)) return { side, min, type: 'bytte', inn: pid(/Inn: <\/span>\s*<a href="[^"]*fiksId=(\d+)"/), ut: pid(/Ut: <\/span>\s*<a href="[^"]*fiksId=(\d+)"/) };
+    const tekst = avHtml((/class="eventHeading">[^<]*<\/a>\s*<div>([^<]*)<\/div>/.exec(b) || [])[1] || '');
+    const spiller = pid(/<a href="[^"]*fiksId=(\d+)" class="eventHeading"/);
+    const type = /selvm/i.test(tekst) ? 'selvmal' : /m[åa]l/i.test(tekst) || ikon === 'SportsAndOutdoors' || ikon === 'SoccerBall' ? 'mal'
+      : /utvis|r[øo]dt/i.test(tekst) || /Red/.test(ikon) ? 'rodt' : /advarsel|gult/i.test(tekst) || /Yellow/.test(ikon) ? 'gult' : 'annet';
+    return { side, min, type, spiller, tekst };
+  });
+  const tittel = avHtml((/<title>([^<]*)/.exec(html) || [])[1] || '').replace(/ - Norges Fotballforbund$/, '');
+  return { tittel, res: res ? [+res[1], +res[2]] : null, hjemme: lag('home'), borte: lag('away'), hendelser };
+}
+
+// Spilletid, mål og kort for én spiller i en kamprapport
+export function spillerStat(r, pid, lengde = 90) {
+  if (!r || !pid) return null;
+  const alle = ['hjemme', 'borte'].flatMap(k => r[k] ? [...r[k].start.map(x => [k, true, x]), ...r[k].benk.map(x => [k, false, x])] : []);
+  const funn = alle.find(x => x[2].id === String(pid)); if (!funn) return { itroppen: false, spilt: false };
+  const [lagKey, start] = funn, side = lagKey === 'hjemme' ? 'H' : 'B', ev = r.hendelser.filter(e => e.side === side);
+  const innE = ev.find(e => e.type === 'bytte' && e.inn === String(pid)), utE = ev.find(e => e.type === 'bytte' && e.ut === String(pid));
+  const rod = ev.find(e => e.type === 'rodt' && e.spiller === String(pid));
+  const spilt = start || !!innE;
+  const inn = start ? 0 : innE ? Math.min(innE.min ?? lengde, lengde) : null;
+  const ut = !spilt ? null : Math.min(lengde, utE && utE.min != null ? utE.min : rod && rod.min != null ? rod.min : lengde);
+  return {
+    itroppen: true, spilt, start, side, inn, ut: utE || rod ? ut : null, min: spilt ? Math.max(1, ut - inn) : 0,
+    mal: ev.filter(e => e.type === 'mal' && e.spiller === String(pid)).length,
+    gule: ev.filter(e => e.type === 'gult' && e.spiller === String(pid)).length, rode: rod ? 1 : 0,
+  };
+}
+
+const FB = 'https://www.fotball.no';
+async function hentFotball(env, nokkel, url, maxAlder, lag, fetchFn) {
+  const c = env.DB && await env.DB.get(nokkel, 'json');
+  if (c && Date.now() - c.hentet < maxAlder(c)) return c;
+  try {
+    const r = await fetchFn(url, { headers: { 'User-Agent': 'Mozilla/5.0 (MarioFotball)', Accept: 'text/html' } });
+    if (!r.ok) throw new Error('fotball.no svarte ' + r.status);
+    const data = Object.assign({ ok: true, hentet: Date.now() }, lag(await r.text()));
+    if (env.DB) await env.DB.put(nokkel, JSON.stringify(data), { expirationTtl: 30 * 864e2 });
+    return data;
+  } catch (e) {
+    if (c) return Object.assign({}, c, { gammel: true });
+    return { ok: false, feil: 'Fikk ikke hentet fra fotball.no: ' + e.message };
+  }
+}
+
 // ---------- ruter ----------
 export async function handle(req, env, deps = {}) {
   const fetchFn = deps.fetch || fetch;
@@ -198,6 +287,19 @@ export async function handle(req, env, deps = {}) {
 
   if (req.method === 'GET' && path === '/') return json(req, { ok: true, navn: 'Mario Fotball WHOOP-kobling', konfigurert: klar, redirect_uri: redirectUri });
   if (req.method === 'GET' && path === '/kamper') return kamper(req, env, fetchFn);
+  if (req.method === 'GET' && path === '/lagkamper') {
+    const lagId = String(env.FOTBALL_LAG || ''); if (!/^\d{3,9}$/.test(lagId)) return json(req, { ok: false, feil: 'Laget er ikke satt opp.' }, 503);
+    const d = await hentFotball(env, 'lagkamper:' + lagId, `${FB}/fotballdata/lag/kamper/?fiksId=${lagId}`, () => 3 * 36e5, h => ({ lagId, kamper: lesLagkamper(h) }), fetchFn);
+    return json(req, d, d.ok ? 200 : 502);
+  }
+  if (req.method === 'GET' && path === '/kamprapport') {
+    const id = url.searchParams.get('id') || ''; if (!/^\d{5,10}$/.test(id)) return json(req, { ok: false, feil: 'Ugyldig kamp.' }, 400);
+    // ferdigspilte kamper endrer seg sjelden: cache 3 dager, ellers 30 min
+    const d = await hentFotball(env, 'rapport:' + id, `${FB}/fotballdata/kamp/?fiksId=${id}`, c => c.res ? 3 * 864e5 : 30 * 6e4, h => Object.assign({ id }, lesKamprapport(h)), fetchFn);
+    const pid = url.searchParams.get('spiller');
+    if (d.ok && pid && /^\d{3,10}$/.test(pid)) d.meg = spillerStat(d, pid);
+    return json(req, d, d.ok ? 200 : 502);
+  }
   if (!env.DB) return json(req, { feil: 'Serveren mangler lagring (KV).' }, 500);
 
   if (req.method === 'GET' && path === '/login') {

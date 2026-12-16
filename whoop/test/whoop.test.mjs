@@ -1,6 +1,6 @@
 // Tester for WHOOP-koblingen – kjør med: cd whoop && npm test (bruker falsk WHOOP, ingen ekte nøkler)
 import assert from 'node:assert/strict';
-import { handle, forenkle, lokalDato, lesIcs } from '../src/index.js';
+import { handle, forenkle, lokalDato, lesIcs, lesLagkamper, lesKamprapport, spillerStat } from '../src/index.js';
 
 let pass = 0;
 const test = async (n, fn) => { await fn(); pass++; console.log('  ✓ ' + n); };
@@ -140,5 +140,48 @@ await test('Terminliste: tom kalender (lavsesong) gir tom liste, ikke feil', asy
   const e = Object.assign(env(), { FOTBALL_ICS: 'https://www.fotball.no/footballapi/Calendar/GetCalendar?teamId=206540' });
   const r = await handle(req('/kamper'), e, { fetch: async () => new Response('BEGIN:VCALENDAR\r\nX-WR-CALNAME:Rana FK 1 Menn\r\nEND:VCALENDAR\r\n') });
   assert.equal(r.status, 200); assert.deepEqual((await r.json()).kamper, []);
+});
+// Liten, oppdiktet utgave av sidene på fotball.no (samme oppbygning som de ekte)
+const LAGSIDE = `<div id="AllMatchesContainer"><table><tr><th>Dato</th></tr>
+<tr class=""> <td class="noWrap"><a href="/fotballdata/kamp/?fiksId=9000001">06.04.2027</a></td> <td>tirsdag</td> <td class="noWrap">13:00</td> <td><a href="/fotballdata/lag/hjem/?fiksId=206540">Rana FK</a></td> <td class="noWrap"><a href="/fotballdata/kamp/?fiksId=9000001">2 - 1</a></td> <td><a href="/fotballdata/lag/hjem/?fiksId=11">Bod&#xF8;-laget</a></td> <td><a href="#">Stadion</a></td> <td><a href="#">2 divisjon menn avdeling 2</a></td> </tr>
+<tr class=""> <td class="noWrap"><a href="/fotballdata/kamp/?fiksId=9000002">12.04.2027</a></td> <td>mandag</td> <td class="noWrap">18:00</td> <td><a href="/fotballdata/lag/hjem/?fiksId=12">Borte IL</a></td> <td class="noWrap"><a href="/fotballdata/kamp/?fiksId=9000002">-</a></td> <td><a href="/fotballdata/lag/hjem/?fiksId=206540">Rana FK</a></td> <td></td> <td></td> </tr></table></div>`;
+const spiller = (nr, id, navn, ekstra = '') => `<div class="matchPlayerListItem"><div class="playerContent"> <div class="playerNumber"> ${nr} </div> <a href="/fotballdata/person/profil/?fiksId=${id}" class="playerName"> ${navn} </a>${ekstra}</div></div>`;
+const hend = (id, side, min, innhold) => `<div id="${id}" class="timelineEventLine ${side}" data-dsdesign="True"> <div class="timelineMinute"> ${min}<span>&apos;</span> </div> <div class="timelineEvent">${innhold}</div> </div>`;
+const RAPPORT = `<title>Rana FK - Bodø-laget - 06.04.2027 13:00 - Norges Fotballforbund</title><span class="endResult">2 - 1</span>
+<div data-tab="kamptropper"><ul><li class="atomicHalfWidth homeTeamWrapper"> <h3>Rana FK</h3> <h4>Startoppstilling:</h4> ${spiller(7, 111, 'Mario Testesen')}${spiller(9, 222, 'Spiss Spissen')}
+<h4>Innbyttere:</h4> ${spiller(17, 333, 'Innbytter Innbyttesen')}${spiller(30, 444, 'Benk Benkesen')}</li>
+<li class="atomicHalfWidth awayTeamWrapper"> <h3>Bodø-laget</h3> <h4>Startoppstilling:</h4> ${spiller(1, 901, 'Keeper Borte')} </li></ul></div>
+<div class="tabulatedContentWrapper" data-tab="kamphendelser"><section class="a_matchTimeline dsDesign">
+${hend(1, 'homeTeam', 12, '<div class="a_icon" data-icon="SportsAndOutdoors"></div><div class="timelineEventContent"><a href="/fotballdata/person/profil/?fiksId=111" class="eventHeading">Mario Testesen</a> <div>Spillem&#xE5;l</div></div>')}
+${hend(2, 'awayTeam', 30, '<div class="a_icon" data-icon="SportsAndOutdoors"></div><div class="timelineEventContent"><a href="/fotballdata/person/profil/?fiksId=901" class="eventHeading">Keeper Borte</a> <div>Straffem&#xE5;l</div></div>')}
+${hend(3, 'homeTeam', 55, '<div class="a_icon" data-icon="YellowCard2"></div><div class="timelineEventContent"><a href="/fotballdata/person/profil/?fiksId=111" class="eventHeading">Mario Testesen</a> <div>Advarsel</div></div>')}
+${hend(4, 'homeTeam', 78, '<div class="a_icon" data-icon="SubInOut2"></div><div class="timelineEventContent"><div class="eventHeading"> <span>Inn: </span> <a href="/fotballdata/person/profil/?fiksId=333">Innbytter</a> </div> <div> <span>Ut: </span> <a href="/fotballdata/person/profil/?fiksId=111">Mario</a> </div></div>')}
+${hend(5, 'homeTeam', '90 + 2', '<div class="a_icon" data-icon="SportsAndOutdoors"></div><div class="timelineEventContent"><a href="/fotballdata/person/profil/?fiksId=333" class="eventHeading">Innbytter</a> <div>Spillem&#xE5;l</div></div>')}
+</section></div><div class="tabulatedContentWrapper" data-tab="dommere"></div>`;
+await test('fotball.no: kampliste med dato, lag og resultat', async () => {
+  const k = lesLagkamper(LAGSIDE);
+  assert.equal(k.length, 2);
+  assert.deepEqual([k[0].id, k[0].dato, k[0].hjemme.id, k[0].borte.navn, k[0].res], ['9000001', '2027-04-06', '206540', 'Bodø-laget', [2, 1]]);
+  assert.equal(k[1].res, null);
+});
+await test('fotball.no: kamprapport gir tropp, hendelser og spilletid', async () => {
+  const r = lesKamprapport(RAPPORT);
+  assert.deepEqual(r.res, [2, 1]); assert.equal(r.hjemme.start.length, 2); assert.equal(r.hjemme.benk.length, 2);
+  assert.deepEqual(spillerStat(r, '111'), { itroppen: true, spilt: true, start: true, side: 'H', inn: 0, ut: 78, min: 78, mal: 1, gule: 1, rode: 0 });
+  assert.deepEqual([spillerStat(r, '333').inn, spillerStat(r, '333').min, spillerStat(r, '333').mal], [78, 12, 1]);
+  assert.deepEqual(spillerStat(r, '444'), { itroppen: true, spilt: false, start: false, side: 'H', inn: null, ut: null, min: 0, mal: 0, gule: 0, rode: 0 });
+  assert.deepEqual(spillerStat(r, '999'), { itroppen: false, spilt: false });
+  assert.equal(r.hendelser.find(e => e.side === 'B').type, 'mal');
+});
+await test('fotball.no: /lagkamper og /kamprapport henter bare fra fotball.no og cacher', async () => {
+  const e = Object.assign(env(), { FOTBALL_LAG: '206540' }); const kall = [];
+  const f = async u => { kall.push(u); assert.match(u, /^https:\/\/www\.fotball\.no\/fotballdata\//); return new Response(u.includes('/lag/') ? LAGSIDE : RAPPORT); };
+  const a = await (await handle(req('/lagkamper'), e, { fetch: f })).json();
+  assert.equal(a.kamper.length, 2);
+  const b = await (await handle(req('/kamprapport?id=9000001&spiller=111'), e, { fetch: f })).json();
+  assert.equal(b.meg.min, 78);
+  await handle(req('/kamprapport?id=9000001'), e, { fetch: f }); await handle(req('/lagkamper'), e, { fetch: f });
+  assert.equal(kall.length, 2);
+  assert.equal((await handle(req('/kamprapport?id=../x'), e, { fetch: f })).status, 400);
 });
 console.log(`\n${pass} tester bestått – alt OK`);

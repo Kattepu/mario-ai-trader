@@ -5,10 +5,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
-          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/kamp/?fiksId=8987709" > kamp.html
-          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/kamper/?fiksId=206540" > lagkamper.html
-          for f in kamp lagkamper; do
-            python3 -c "import re,sys;h=open('$f.html',encoding='utf-8').read();h=re.sub(r'<svg.*?</svg>','',h,flags=re.S);h=re.sub(r'<script.*?</script>','',h,flags=re.S);h=re.sub(r'<head.*?</head>','',h,flags=re.S);h=re.sub(r'\s+',' ',h);open('$f.min','w').write(h)"
-            echo "BEGIN-$f"; gzip -9c $f.min | base64 -w0; echo; echo "END-$f"
-          done
+          W=https://mario-whoop.mario-anb07.workers.dev
+          curl -s -H "Origin: https://kattepu.github.io" "$W/lagkamper" | python3 -c "import json,sys;j=json.load(sys.stdin);print('lagkamper', j.get('ok'), len(j.get('kamper',[])), j.get('feil'))"
+          curl -s "$W/kamprapport?id=8987709" | python3 -c "import json,sys;j=json.load(sys.stdin);print('rapport', j.get('ok'), j.get('res'), len(j.get('hendelser',[])), j['borte']['navn'] if j.get('borte') else None, len(j['borte']['start']) if j.get('borte') else 0)"
