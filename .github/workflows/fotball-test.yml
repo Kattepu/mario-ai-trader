@@ -1,0 +1,16 @@
+name: fotball-test
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/kamper/?fiksId=206540" > k.html
+          echo "== kamp-lenker"; grep -oE 'href="[^"]*/kamp/\?fiksId=[0-9]+"' k.html | sort -u | head -5; grep -oE '/kamp/\?fiksId=[0-9]+' k.html | sort -u | wc -l
+          ID=$(grep -oE '/kamp/\?fiksId=[0-9]+' k.html | head -1 | grep -oE '[0-9]+$')
+          echo "== kamp $ID"
+          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/kamp/?fiksId=$ID" > m.html
+          grep -oE '<title>[^<]*' m.html
+          grep -oiE '>[^<]{0,30}(Kamphendelser|Hendelser|Tropp|Startoppstilling|Innbytter|Spillere|Mål|Kort|Bytte|Dommer|Tilskuere)[^<]{0,40}<' m.html | sort -u | head -25
+          echo "== tabell"; curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/tabell/?fiksId=206540" | grep -oiE '<title>[^<]*|>[^<]{0,20}(Tabell|Rana)[^<]{0,30}<' | head -8
