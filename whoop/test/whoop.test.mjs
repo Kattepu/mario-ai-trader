@@ -1,6 +1,6 @@
 // Tester for WHOOP-koblingen – kjør med: cd whoop && npm test (bruker falsk WHOOP, ingen ekte nøkler)
 import assert from 'node:assert/strict';
-import { handle, forenkle, lokalDato, lesIcs, lesLagkamper, lesKamprapport, spillerStat } from '../src/index.js';
+import { handle, forenkle, lokalDato, lesIcs, lesLagkamper, lesKamprapport, spillerStat, kalenderUrl } from '../src/index.js';
 
 let pass = 0;
 const test = async (n, fn) => { await fn(); pass++; console.log('  ✓ ' + n); };
@@ -186,5 +186,22 @@ await test('fotball.no: /lagkamper og /kamprapport henter bare fra fotball.no og
   await handle(req('/kamprapport?id=9000001'), e, { fetch: f }); await handle(req('/lagkamper'), e, { fetch: f });
   assert.equal(kall.length, 2);
   assert.equal((await handle(req('/kamprapport?id=../x'), e, { fetch: f })).status, 400);
+});
+await test('Treningskalender (XPS): bare gyldige, offentlige lenker godtas', async () => {
+  assert.equal(kalenderUrl('webcal://cal.eksempel.no/feed/abc.ics'), 'https://cal.eksempel.no/feed/abc.ics');
+  for (const u of ['http://localhost/x', 'https://127.0.0.1/x', 'ftp://a.no/x', 'https://bruker:pw@a.no/x', 'javascript:alert(1)', 'https://intern/x', '']) assert.equal(kalenderUrl(u), null, u);
+});
+await test('Treningskalender (XPS): henter økter med start/slutt, avviser ikke-kalender, cacher', async () => {
+  const e = env(); let n = 0; const d = new Date(Date.now() + 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+  const ics = `BEGIN:VCALENDAR\r\nX-WR-CALNAME:Rana FK A-lag\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Europe/Oslo:${d}T100000\r\nDTEND;TZID=Europe/Oslo:${d}T113000\r\nSUMMARY:Styrke + forebygging\r\nLOCATION:Styrkerommet\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  const f = async u => { n++; return new Response(u.includes('feil') ? '<html>ikke kalender</html>' : ics); };
+  const post = body => handle(req('/kalender', { method: 'POST', body: JSON.stringify(body) }), e, { fetch: f });
+  const j = await (await post({ url: 'webcal://xps.eksempel.com/cal/hemmelig' })).json();
+  assert.equal(j.navn, 'Rana FK A-lag'); assert.equal(j.okter.length, 1);
+  assert.equal(j.okter[0].slutt.slice(11), '11:30'); assert.equal(j.okter[0].sted, 'Styrkerommet');
+  await post({ url: 'webcal://xps.eksempel.com/cal/hemmelig' }); assert.equal(n, 1);
+  assert.equal((await post({ url: 'https://xps.eksempel.com/feil' })).status, 502);
+  assert.equal((await post({ url: 'http://localhost/x' })).status, 400);
+  assert.ok(![...e.DB.m.keys()].some(k => k.includes('hemmelig')));
 });
 console.log(`\n${pass} tester bestått – alt OK`);

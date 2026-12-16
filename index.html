@@ -53,6 +53,12 @@
       <button id="lagre-sjekk" class="btn primary block">Lagre innsjekk</button>
     </div>
 
+    <div class="card" id="xps-kort" hidden>
+      <div class="card-head"><h2>Treningsplan</h2><span class="pill" id="xps-dag">I dag</span></div>
+      <div id="xps-liste"></div>
+      <p class="kilde">Fra klubbens kalender i XPS Network</p>
+    </div>
+
     <div class="card neste" id="neste-kort" hidden>
       <div class="card-head"><h2>Neste kamper</h2><span class="pill" id="neste-pill">fotball.no</span></div>
       <div id="neste-liste"></div>
@@ -310,6 +316,9 @@
       <button id="whoop-koble" class="btn primary block">⌚ Koble til WHOOP</button>
       <div class="row"><button id="whoop-hent" class="btn" hidden>Hent nå</button><button id="whoop-fra" class="btn ghost danger" hidden>Koble fra</button></div>
       <div id="whoop-kodeboks" class="kodeboks"><input id="whoop-kode" class="inp" placeholder="Har du en kode fra WHOOP-siden? (6 tegn)" maxlength="6" autocapitalize="characters" autocomplete="off"><button id="whoop-kode-ok" class="btn">OK</button></div>
+      <div class="conn"><span class="cicon">📅</span><div><b>XPS Network (treningskalender)</b><p class="small muted" id="xps-status"></p></div><span class="pill gold" id="xps-pill">Ikke koblet</span></div>
+      <div id="xps-boks"><input id="xps-url" class="inp" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Lim inn kalenderlenken fra XPS (webcal:// eller https://)"><button id="xps-koble" class="btn primary block">📅 Koble til XPS-kalenderen</button></div>
+      <div class="row"><button id="xps-hent" class="btn" hidden>Hent nå</button><button id="xps-fra" class="btn ghost danger" hidden>Koble fra</button></div>
       <div class="conn"><span class="cicon">⚽</span><div><b>MinFotball / fotball.no</b><p class="small muted" id="mf-status"></p></div><span class="pill gold" id="mf-pill">Ikke koblet</span></div>
       <button id="mf-finn" class="btn primary block">⚽ Finn meg i troppen</button>
       <div id="mf-tropp" class="tropp" hidden></div>

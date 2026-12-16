@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f2.5';
+  const VER = 'f2.6';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -253,6 +253,7 @@
     const datoer = new Set(fixKamper().map(k => k.start.slice(0, 10)));
     if (D.profil.kamp) datoer.add(D.profil.kamp);
     D.kamper.forEach(k => datoer.add(k.dato));
+    xpsOkter().filter(e => XPS_KAMP.test(e.tittel)).forEach(e => datoer.add(e.start.slice(0, 10)));
     let neste = null, siste = null;
     datoer.forEach(d => { const x = dagDiff(d); if (x >= 0 && (neste == null || x < neste)) neste = x; if (x < 0 && (siste == null || x > siste)) siste = x; });
     return { neste, siste };
@@ -330,6 +331,13 @@
     let t = dagType(), plan = PLAN[t] || PLAN[t === 'hard' || t === 'moderat' ? 'trening' : 'trening'];
     $('plan-pill').textContent = DAG[t][0];
     const n = new Date(), naa = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+    // økter fra XPS i dag erstatter de generelle treningsradene
+    const xi = xpsOkter().filter(e => e.start.slice(0, 10) === today() && !e.heldag);
+    if (xi.length) {
+      plan = plan.filter(p => !/^(Økt \d|Styrke \+|Ballteknikk|Kort, rask økt|Restitusjon:)/.test(p[1]))
+        .concat(xi.map(e => [e.start.slice(11, 16), `📅 ${e.tittel}${e.slutt ? ` (til ${e.slutt.slice(11, 16)})` : ''}${e.sted ? ' · ' + e.sted : ''}`]))
+        .sort((a, b) => (/^\d\d:\d\d$/.test(a[0]) ? a[0] : '99') .localeCompare(/^\d\d:\d\d$/.test(b[0]) ? b[0] : '99'));
+    }
     let neste = plan.findIndex(p => /^\d\d:\d\d$/.test(p[0]) && p[0] > naa);
     const tf = TILSKUDD.filter(x => D.tilsk[x[0]] && ['kreatin', 'omega3', 'vitd'].includes(x[0])).map(x => x[2].split(' (')[0].toLowerCase().replace('vitamin d', 'vitamin D'));
     const mg = D.tilsk.magnesium, kof = D.tilsk.koffein && t === 'kamp';
@@ -447,7 +455,55 @@
     delete D.profil.fiksId; delete D.profil.fiksNavn; D.mfSjekket = []; save(); renderMF();
   });
 
+  // ---------- XPS Network: treningskalenderen fra klubben ----------
+  const XPS_KAMP = /\b(kamp|match|seriekamp|cupkamp)\b/i;
+  const xpsOkter = () => (D.xps && D.xps.data && D.xps.data.okter) || [];
+  const XPS = { busy: false };
+  async function xpsHent(manuell, ny) {
+    if (!D.xps || !D.xps.url || XPS.busy) return;
+    if (!WH.url) await whoopConfig();
+    if (!WH.url) return;
+    XPS.busy = true; renderXps();
+    try {
+      const r = await fetch(WH.url + '/kalender', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: D.xps.url, ny: !!ny }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.feil || 'HTTP ' + r.status);
+      D.xps.data = { okter: j.okter, navn: j.navn, gjentar: j.gjentar }; D.xps.hentet = Date.now(); D.xps.feil = ''; save();
+      if (manuell) toast(`📅 ${j.okter.filter(e => e.start.slice(0, 10) >= today()).length} kommende økter hentet ✓`);
+      renderIdag(); renderKost();
+    } catch (e) { D.xps.feil = e.message; save(); if (manuell) toast(e.message); }
+    finally { XPS.busy = false; renderXps(); }
+  }
+  function renderXps() {
+    const x = D.xps, koblet = !!(x && x.url);
+    $('xps-boks').hidden = koblet; $('xps-hent').hidden = !koblet; $('xps-fra').hidden = !koblet;
+    $('xps-pill').textContent = koblet ? (x.feil ? 'Feil' : 'Koblet til') : 'Ikke koblet'; $('xps-pill').className = 'pill' + (koblet && !x.feil ? '' : ' gold');
+    $('xps-hent').textContent = XPS.busy ? 'Henter…' : 'Hent nå';
+    const kom = xpsOkter().filter(e => e.start.slice(0, 10) >= today() && e.start.slice(0, 10) <= daysAgo(-14)).length;
+    $('xps-status').textContent = !koblet ? 'Lim inn kalenderlenken fra XPS, så kommer treningsøktene dine rett inn i dagsplanen.'
+      : x.feil ? '⚠️ ' + x.feil : x.hentet ? `${x.data && x.data.navn ? x.data.navn + ' · ' : ''}${kom} økter de neste 14 dagene. Oppdateres automatisk.${x.data && x.data.gjentar ? ' (Noen faste økter gjentas – bare første gang vises.)' : ''}` : 'Henter…';
+  }
+  function renderXpsKort() {
+    const idag = today(), imorgen = daysAgo(-1), n = new Date(), naa = `${idag}T${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+    let liste = xpsOkter().filter(e => e.start.slice(0, 10) === idag && (e.heldag || (e.slutt || e.start) >= naa));
+    let dag = 'I dag';
+    if (!liste.length) { liste = xpsOkter().filter(e => e.start.slice(0, 10) === imorgen); dag = 'I morgen'; }
+    $('xps-kort').hidden = !liste.length;
+    if (!liste.length) return;
+    $('xps-dag').textContent = dag;
+    $('xps-liste').innerHTML = liste.map(e => `<div class="list-item"><div class="ic">${XPS_KAMP.test(e.tittel) ? '🏟️' : '📅'}</div><div class="grow"><b>${e.heldag ? 'Hele dagen' : e.start.slice(11, 16) + (e.slutt ? '–' + e.slutt.slice(11, 16) : '')}</b> · ${esc(e.tittel)}
+      ${e.sted || e.info ? `<p class="small muted">${esc([e.sted, e.info].filter(Boolean).join(' · '))}</p>` : ''}</div></div>`).join('');
+  }
+  $('xps-koble').addEventListener('click', () => {
+    const u = $('xps-url').value.trim();
+    if (!/^(https?|webcals?):\/\//i.test(u)) { toast('Lim inn hele lenken (starter med https:// eller webcal://)'); return; }
+    D.xps = { url: u }; save(); $('xps-url').value = ''; renderXps(); xpsHent(true, true);
+  });
+  $('xps-hent').addEventListener('click', () => xpsHent(true, true));
+  $('xps-fra').addEventListener('click', () => { if (confirm('Koble fra XPS-kalenderen?')) { D.xps = null; save(); renderXps(); renderIdag(); } });
+
   async function fotballHent() {
+    if (D.xps && D.xps.url && Date.now() - (D.xps.hentet || 0) > 30 * 6e4) xpsHent(false);
     if (!D.mf || Date.now() - (D.mf.listeHentet || 0) > 6 * 36e5) {
       if (D.profil.fiksId) mfSync(false).then(() => { renderIdag(); renderKost(); });
       else mfKamper().then(() => { renderIdag(); renderKost(); }).catch(() => {});
@@ -461,7 +517,7 @@
   }
 
   function renderIdag() {
-    renderNeste();
+    renderNeste(); renderXpsKort();
     renderDagsplan(); renderProff();
     const k = today(), d = peek(k);
     $('idag-dato').textContent = longDate(k).replace(/^./, c => c.toUpperCase());
@@ -889,7 +945,7 @@
   }
   document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   document.addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (b) show(b.dataset.goto); });
-  function renderAll() { renderMF(); renderProfil(); renderIdag(); renderTrening(); renderSovn(); renderKost(); }
+  function renderAll() { renderXps(); renderMF(); renderProfil(); renderIdag(); renderTrening(); renderSovn(); renderKost(); }
 
   // Rydd bort alt fra den gamle trading-appen (samme adresse): lagrede data, robot-nøkkel og varsler.
   try { Object.keys(localStorage).filter(k => k.startsWith('mat.')).forEach(k => localStorage.removeItem(k)); } catch { /* ok */ }
@@ -901,7 +957,7 @@
   show(new URLSearchParams(location.search).get('tab') || 'idag');
   // ny dag mens appen står åpen
   let sist = today();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== sist) { sist = today(); renderAll(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && D.xps && D.xps.url && Date.now() - (D.xps.hentet || 0) > 30 * 6e4) xpsHent(false); if (!document.hidden && today() !== sist) { sist = today(); renderAll(); } });
 
   // ---------- WHOOP-kobling ----------
   const WH = { url: '', konfigurert: null, busy: false };

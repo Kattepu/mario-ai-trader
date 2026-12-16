@@ -13,6 +13,7 @@
  *   GET  /kamper    lagets terminliste fra fotball.no (offentlig kalender, FOTBALL_ICS)
  *   GET  /lagkamper alle lagets kamper med resultat (fotball.no, FOTBALL_LAG)
  *   GET  /kamprapport?id=…  tropp og hendelser (mål, kort, bytter) for én kamp
+ *   POST /kalender  { url } – din egen treningskalender (f.eks. XPS Network) som iCal-lenke → økter
  */
 const WHOOP = 'https://api.prod.whoop.com';
 const AUTH_URL = WHOOP + '/oauth/oauth2/auth';
@@ -164,11 +165,49 @@ export function lesIcs(tekst) {
     if (navn === 'DTSTART') Object.assign(e, icsTid(navn, verdi) || {});
     else if (navn === 'SUMMARY') e.tittel = avIcs(verdi).slice(0, 120);
     else if (navn === 'LOCATION') e.sted = avIcs(verdi).slice(0, 120);
+    else if (navn === 'DTEND') { const t = icsTid(navn, verdi); if (t) e.slutt = t.start; }
+    else if (navn === 'RRULE') e.gjentar = true;
     else if (navn === 'DESCRIPTION') e.info = avIcs(verdi).slice(0, 200);
   }
   return ut.sort((a, b) => a.start.localeCompare(b.start));
 }
 const ICS_OK = u => { try { const h = new URL(u).hostname; return /^https?:$/.test(new URL(u).protocol) && (h === 'fotball.no' || h.endsWith('.fotball.no')); } catch { return false; } };
+
+// Personlig kalenderlenke (XPS Network o.l.). Lenken sendes i POST-body og lagres bare som hash.
+// Bare offentlige https-adresser, og svaret må være en iCalendar-fil – workeren kan ikke brukes til å lese andre sider.
+export function kalenderUrl(rå) {
+  let u; try { u = new URL(String(rå || '').trim().replace(/^webcals?:\/\//i, 'https://')); } catch { return null; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const h = u.hostname.toLowerCase();
+  if (!h.includes('.') || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || /^[\d.]+$/.test(h) || h.includes(':') || u.username || u.password) return null;
+  if (u.href.length > 1500) return null;
+  u.protocol = 'https:';
+  return u.href;
+}
+async function sha(t) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function kalender(req, env, fetchFn) {
+  const body = await req.json().catch(() => ({}));
+  const u = kalenderUrl(body.url);
+  if (!u) return json(req, { ok: false, feil: 'Det ser ikke ut som en gyldig kalenderlenke (skal starte med https:// eller webcal://).' }, 400);
+  const nokkel = 'kal:' + await sha(u);
+  const c = env.DB && await env.DB.get(nokkel, 'json');
+  if (c && !body.ny && Date.now() - c.hentet < 20 * 6e4) return json(req, c);
+  try {
+    const r = await fetchFn(u, { headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': 'MarioFotball/1.0' }, redirect: 'follow' });
+    if (!r.ok) throw new Error('kalenderen svarte ' + r.status);
+    const tekst = (await r.text()).slice(0, 3e6);
+    if (!/BEGIN:VCALENDAR/.test(tekst)) throw new Error('lenken ga ikke en kalender (iCal). Sjekk at du kopierte kalenderlenken.');
+    const fra = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), til = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+    const alle = lesIcs(tekst), navn = avIcs((/X-WR-CALNAME:(.*)/.exec(tekst) || [])[1] || '');
+    const okter = alle.filter(e => e.start.slice(0, 10) >= fra && e.start.slice(0, 10) <= til).slice(0, 300);
+    const data = { ok: true, hentet: Date.now(), navn, totalt: alle.length, gjentar: alle.some(e => e.gjentar), okter };
+    if (env.DB) await env.DB.put(nokkel, JSON.stringify(data), { expirationTtl: 7 * 864e2 });
+    return json(req, data);
+  } catch (e) {
+    if (c) return json(req, Object.assign({}, c, { gammel: true }));
+    return json(req, { ok: false, feil: 'Fikk ikke hentet kalenderen: ' + e.message }, 502);
+  }
+}
 
 async function kamper(req, env, fetchFn) {
   const u = env.FOTBALL_ICS;
@@ -303,6 +342,7 @@ export async function handle(req, env, deps = {}) {
     return json(req, d, d.ok ? 200 : 502);
   }
   if (!env.DB) return json(req, { feil: 'Serveren mangler lagring (KV).' }, 500);
+  if (req.method === 'POST' && path === '/kalender') return kalender(req, env, fetchFn);
 
   if (req.method === 'GET' && path === '/login') {
     if (!klar) return side('WHOOP ikke satt opp', '<h1>WHOOP er ikke satt opp ennå</h1><p>Client ID og Client Secret mangler på serveren.</p>');
