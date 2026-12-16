@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f3.4';
+  const VER = 'f3.5';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -746,7 +746,7 @@
   const assistFor = (ks, kk, y) => Math.max(ks.reduce((a, k) => a + (+k.ass || 0), 0), (((D.assist || {})[y] || {})[kk]) || 0);
   // ---------- KAMPER-fanen: kamplogg, terminliste og resultater ----------
   function renderKamper() {
-    renderKamplogg();
+    renderKamplogg(); renderVideo(); if (VA.jobber == null || VA.jobber.some(vaAktiv)) setTimeout(vaHent, 0);
     const ns = naaMinus3(), kom = fixKamper().filter(k => k.start >= ns).slice(0, 10);
     $('tl-kommende').innerHTML = kom.length ? kom.map(k => { const m = motFra(k.tittel), dd = dagDiff(k.start.slice(0, 10));
       return `<div class="list-item"><div class="ic">${m.hb === 'H' ? '🏠' : '✈️'}</div><div class="grow"><b>${esc(k.tittel)}</b>
@@ -1086,6 +1086,12 @@
     }
     if (p.fiksId) L.push(`Marios spiller-ID på fotball.no: ${p.fiksId}${p.fiksNavn ? ` (${p.fiksNavn})` : ''}.`);
     const kom = fixKamper().filter(k => k.start >= naaMinus3()).slice(0, 5);
+    const vr = Object.entries(D.videoRes || {}).map(([, x]) => x).sort((a, b) => String(b.dato).localeCompare(String(a.dato))).slice(0, 4);
+    if (vr.length) {
+      L.push('\nVideoanalyser (roboten fulgte ham i kampvideoen, og du (Coach) vurderte stillbilder av situasjonene der han var ved ballen; tid = tid i videoen):');
+      vr.forEach(x => L.push(`${x.dato || '?'} mot ${x.mot || '?'} ${x.res || ''} (fulgt ${Math.round((x.fulgt || 0) * 100)} % av videoen): ${x.oppsummering} Bra: ${x.bra.join(' / ')}. Jobbe med: ${x.jobbe.join(' / ')}. Øvelser: ${x.ovelser.join(' / ')}.`
+        + (x.oy.length ? ' Situasjoner: ' + x.oy.map(o => `[${o.tid || '?'}] ${o.tittel} (${o.sikkerhet}): ${o.vurdering}`).join(' ') : '')));
+    }
     if (kom.length) L.push('\nKommende kamper: ' + kom.map(k => `${k.start.slice(0, 10)} ${k.tittel}`).join('; '));
     const plan = xpsOkter().filter(e => e.start.slice(0, 10) >= d0).slice(0, 10);
     if (plan.length) L.push('Treningsplan (XPS): ' + plan.map(e => `${e.start.slice(0, 16).replace('T', ' ')} ${e.tittel}`).join('; '));
@@ -1158,6 +1164,177 @@
     D.coach.logg = []; save(); renderCoach();
     try { await whoopKall('/coach', { nullstill: true }, D.whoop && D.whoop.sid); } catch { /* ny samtale starter uansett ved neste spørsmål */ }
   });
+
+  // ---------- VIDEOANALYSE: roboten som ser kampene dine ----------
+  // Lenke, bilder og resultater ligger på serveren din (Cloudflare), aldri i det offentlige repoet.
+  const VA = { jobber: null, aapen: null, valg: {}, bilder: {}, timer: 0, laster: false };
+  const vaSid = () => D.whoop && D.whoop.sid;
+  async function vaGet(path) {
+    if (!WH.url) await whoopConfig();
+    const r = await fetch(WH.url + path, { cache: 'no-store', headers: { Authorization: 'Bearer ' + vaSid() } });
+    const j = await r.json().catch(() => ({ feil: 'HTTP ' + r.status }));
+    if (!r.ok) { const e = new Error(j.feil || 'HTTP ' + r.status); e.status = r.status; throw e; }
+    return j;
+  }
+  async function vaBilde(id, navn) {
+    const k = id + '/' + navn;
+    if (!VA.bilder[k]) VA.bilder[k] = fetch(`${WH.url}/video/bilde?id=${encodeURIComponent(id)}&navn=${encodeURIComponent(navn)}`, { headers: { Authorization: 'Bearer ' + vaSid() } })
+      .then(r => { if (!r.ok) throw new Error('bilde'); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete VA.bilder[k]; throw e; });
+    return VA.bilder[k];
+  }
+  const vaAktiv = j => ['kø', 'jobber', 'velg'].includes(j.status);
+  const vaKampNavn = k => k ? `${k.hb === 'B' ? '✈️' : '🏠'} ${k.mot || 'Kamp'}${k.res ? ' ' + k.res : ''}` : 'Kamp';
+  async function vaHent() {
+    if (!vaSid() || VA.laster) return;
+    VA.laster = true;
+    try {
+      const j = await vaGet('/video/liste'); VA.jobber = j.jobber || [];
+      // ferdige analyser lagres kort i appen, så Coach kan bruke dem
+      for (const jb of VA.jobber.filter(x => x.status === 'ferdig' && !((D.videoRes || {})[x.id]))) {
+        try { const f = (await vaGet('/video/jobb?id=' + jb.id)).jobb; vaLagreRes(f); } catch { /* prøver igjen senere */ }
+      }
+    } catch (e) { if (e.status === 401) VA.jobber = []; }
+    finally { VA.laster = false; }
+    renderVideo(); vaPoll();
+  }
+  function vaLagreRes(f) {
+    const v = f && f.resultat && f.resultat.vurdering; if (!v) return;
+    D.videoRes = D.videoRes || {};
+    D.videoRes[f.id] = { dato: f.kamp && f.kamp.dato, mot: f.kamp && f.kamp.mot, res: f.kamp && f.kamp.res, oppsummering: v.oppsummering || '', bra: v.bra || [], jobbe: v.jobbe_med || [], ovelser: v.ovelser || [],
+      fulgt: f.resultat.tall && f.resultat.tall.andel_fulgt, oy: (v.oyeblikk || []).map(o => ({ tid: ((f.resultat.oyeblikk || []).find(x => x.nr === o.nr) || {}).tid, tittel: o.tittel, vurdering: o.vurdering, sikkerhet: o.sikkerhet })) };
+    const ids = Object.keys(D.videoRes); if (ids.length > 12) delete D.videoRes[ids.sort()[0]];
+    save();
+  }
+  function vaPoll() {
+    clearTimeout(VA.timer);
+    if ((VA.jobber || []).some(j => j.status === 'kø' || j.status === 'jobber') && !document.hidden) VA.timer = setTimeout(async () => {
+      await vaHent();
+      if (VA.aapen) { const j = (VA.jobber || []).find(x => x.id === VA.aapen); if (j && (j.status === 'velg' || j.status === 'ferdig')) vaApne(j.id); }
+    }, 30000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && vaSid() && VA.jobber && VA.jobber.some(vaAktiv)) vaHent(); });
+  function renderVideo() {
+    const sid = vaSid();
+    $('va-krav').innerHTML = sid ? '' : '<p class="small av">Koble til WHOOP under Profil først – innloggingen din brukes som nøkkel, så bare du ser videoene og analysene dine.</p>';
+    $('va-ny').hidden = !sid;
+    const ks = D.kamper.filter(k => k.fiksKamp && k.min > 0).sort((a, b) => b.dato.localeCompare(a.dato)).slice(0, 40);
+    const valgt = $('va-kamp').value;
+    $('va-kamp').innerHTML = ks.map(k => `<option value="${esc(String(k.id))}">${esc(longDate(k.dato))} · ${esc(vaKampNavn(k))} · ${k.min} min</option>`).join('') + '<option value="">Annen kamp (treningskamp e.l.)</option>';
+    if (valgt && [...$('va-kamp').options].some(o => o.value === valgt)) $('va-kamp').value = valgt;
+    const js = VA.jobber || [];
+    $('va-pill').textContent = js.some(j => j.status === 'jobber') ? 'Jobber…' : js.some(j => j.status === 'velg') ? 'Venter på deg' : js.some(j => j.status === 'kø') ? 'I kø' : 'Robot';
+    $('va-liste').innerHTML = !sid ? '' : VA.jobber == null ? '<p class="small muted">Henter analysene dine…</p>' : js.map(j => {
+      const k = j.kamp, st = { kø: '⏳ I kø', jobber: '⚙️ Jobber', velg: '👆 Din tur', ferdig: '✅ Ferdig', feil: '⚠️ Feil' }[j.status] || j.status;
+      return `<div class="va-jobb" data-va="${esc(j.id)}"><div class="grow"><b>${esc(vaKampNavn(k))}</b> <span class="pill ${j.status === 'ferdig' ? '' : 'gold'}">${st}</span>
+        <p class="small muted">${k && k.dato ? esc(longDate(k.dato)) + ' · ' : ''}${esc(j.melding || '')}</p>
+        ${j.status === 'kø' || j.status === 'jobber' ? `<div class="va-bar"><i style="width:${Math.max(3, Math.min(100, +j.fremdrift || 0))}%"></i></div>` : ''}</div>
+        ${j.status === 'velg' ? '<button class="btn tiny primary" data-vaapne="1">Velg deg selv</button>' : j.status === 'ferdig' ? '<button class="btn tiny" data-vaapne="1">Se analysen</button>' : ''}
+        <button class="x" data-vaslett="1" aria-label="Slett analysen">×</button></div>`; }).join('')
+      + (js.some(j => j.status === 'kø') ? '<p class="small muted">Roboten sjekker køen hvert 10. minutt (noen ganger litt sjeldnere). Du kan lukke appen imens.</p>' : '');
+  }
+  $('va-start').addEventListener('click', async () => {
+    const url = $('va-url').value.trim();
+    if (!/^https:\/\/\S+$/.test(url)) { toast('Lim inn lenken til videoen (starter med https://)'); return; }
+    const k = D.kamper.find(x => String(x.id) === $('va-kamp').value);
+    const kamp = k ? { fiksKamp: k.fiksKamp, dato: k.dato, mot: k.mot, hb: k.hb, res: k.res, min: k.min, start: !!k.start, inn: k.inn, ut: k.ut, mal: k.mal } : null;
+    $('va-start').disabled = true;
+    try {
+      const j = await whoopKall('/video/start', { url, kamp, fiksId: D.profil.fiksId || null }, vaSid());
+      $('va-url').value = ''; $('va-ny').open = false;
+      VA.jobber = [j.jobb, ...(VA.jobber || [])];
+      toast('🎥 Roboten har fått kampen! Den starter om noen minutter.');
+      renderVideo(); vaPoll();
+    } catch (e) { toast(e.message); }
+    finally { $('va-start').disabled = false; }
+  });
+  $('va-liste').addEventListener('click', async e => {
+    const rad = e.target.closest('[data-va]'); if (!rad) return;
+    const id = rad.dataset.va;
+    if (e.target.closest('[data-vaslett]')) {
+      if (!confirm('Slette analysen og bildene?')) return;
+      try { await whoopKall('/video/slett', { id }, vaSid()); VA.jobber = VA.jobber.filter(j => j.id !== id); if (D.videoRes) { delete D.videoRes[id]; save(); } renderVideo(); toast('Slettet'); } catch (er) { toast(er.message); }
+      return;
+    }
+    if (e.target.closest('[data-vaapne]')) vaApne(id);
+  });
+  function vaLukk() { $('va-ark').hidden = true; VA.aapen = null; document.body.style.overflow = ''; }
+  $('va-lukk').addEventListener('click', vaLukk);
+  async function vaApne(id) {
+    VA.aapen = id;
+    $('va-ark').hidden = false; document.body.style.overflow = 'hidden';
+    $('va-innhold').innerHTML = '<p class="small muted center">Henter…</p>';
+    let j;
+    try { j = (await vaGet('/video/jobb?id=' + encodeURIComponent(id))).jobb; } catch (e) { $('va-innhold').innerHTML = `<p class="small av">${esc(e.message)}</p>`; return; }
+    $('va-tittel').textContent = vaKampNavn(j.kamp);
+    if (j.status === 'velg') vaVelgSkjerm(j);
+    else if (j.status === 'ferdig') { vaLagreRes(j); vaRapport(j); }
+    else $('va-innhold').innerHTML = `<p class="small muted">${esc(j.melding || '')}</p>`;
+    const el = $('va-ark'); el.scrollTop = 0;
+  }
+  // Steg 1: Mario trykker på seg selv i noen bilder fra kampen, så vet roboten hvem den skal følge
+  function vaVelgSkjerm(j) {
+    VA.valg = {};
+    const bilder = j.valgBilder || [];
+    $('va-innhold').innerHTML = `<p><b>Hvem er du?</b> Trykk på deg selv i bildene. Dra sidelengs for å se hele banen. Trykk i minst ett bilde – helst 3 eller flere, gjerne fra begge omgangene. Er du ikke med i et bilde, trykk «Ikke med».</p>`
+      + bilder.map((b, i) => `<div class="va-velg" data-vb="${esc(b.navn)}"><div class="va-skrl"><div class="va-bilde"><img alt="Bilde ${i + 1} fra kampen">${b.bokser.map((x, n) => `<div class="bx" data-n="${n}" style="left:${x[0] * 100}%;top:${x[1] * 100}%;width:${(x[2] - x[0]) * 100}%;height:${(x[3] - x[1]) * 100}%"></div>`).join('')}</div></div>
+        <div class="rad"><span class="small muted">Bilde ${i + 1} av ${bilder.length} · ${esc(fmtTid(b.t))} i videoen</span><button class="btn tiny" data-ikke="1">Ikke med</button></div></div>`).join('')
+      + '<button id="va-send" class="btn primary block va-send" disabled>Velg deg selv i minst ett bilde</button>'
+      + '<p class="small muted">Tips: Roboten kjenner deg igjen på drakta og hvor du er på banen. Jo flere bilder du trykker i, jo sikrere blir den.</p>';
+    bilder.forEach(b => { const el = $('va-innhold').querySelector(`[data-vb="${CSS.escape(b.navn)}"]`);
+      vaBilde(j.id, b.navn).then(u => { el.querySelector('img').src = u; const s = el.querySelector('.va-skrl'); requestAnimationFrame(() => { s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2; }); }).catch(() => { el.querySelector('.va-bilde').innerHTML = '<p class="small av" style="padding:12px">Fikk ikke hentet bildet.</p>'; }); });
+    const oppd = () => {
+      const n = Object.values(VA.valg).filter(v => v != null).length;
+      $('va-send').disabled = !n; $('va-send').textContent = n ? `Send til roboten (${n} ${n === 1 ? 'bilde' : 'bilder'})` : 'Velg deg selv i minst ett bilde';
+      $('va-innhold').querySelectorAll('.va-velg').forEach(el => { const v = VA.valg[el.dataset.vb];
+        el.querySelectorAll('.bx').forEach(bx => bx.classList.toggle('valgt', v != null && +bx.dataset.n === v));
+        el.querySelector('[data-ikke]').classList.toggle('on', v === null); });
+    };
+    $('va-innhold').onclick = async e => {
+      const vb = e.target.closest('[data-vb]'); if (!vb) return;
+      const b = bilder.find(x => x.navn === vb.dataset.vb);
+      if (e.target.closest('[data-ikke]')) { VA.valg[b.navn] = VA.valg[b.navn] === null ? undefined : null; oppd(); return; }
+      const bil = e.target.closest('.va-bilde'); if (!bil) return;
+      // nærmeste spiller til der du trykket (spillerne er små, så vi tåler litt bom)
+      const r = bil.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      let best = -1, bd = Infinity;
+      b.bokser.forEach((bx, n) => { const inne = x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3];
+        const d = inne ? 0 : Math.hypot((x - (bx[0] + bx[2]) / 2) * r.width, (y - (bx[1] + bx[3]) / 2) * r.height); if (d < bd) { bd = d; best = n; } });
+      if (best < 0 || bd > 40) { toast('Trykk på en spiller med hvit ramme'); return; }
+      VA.valg[b.navn] = VA.valg[b.navn] === best ? undefined : best; oppd();
+    };
+    $('va-send').addEventListener('click', async () => {
+      const valg = Object.entries(VA.valg).filter(([, v]) => v !== undefined).map(([bilde, boks]) => ({ bilde, boks }));
+      $('va-send').disabled = true;
+      try {
+        const r = await whoopKall('/video/valg', { id: j.id, valg }, vaSid());
+        VA.jobber = (VA.jobber || []).map(x => x.id === j.id ? r.jobb : x);
+        vaLukk(); renderVideo(); vaPoll();
+        toast('👍 Takk! Roboten ser nå hele kampen – det tar ca. 30–60 minutter.');
+      } catch (er) { toast(er.message); $('va-send').disabled = false; }
+    });
+    oppd();
+  }
+  const fmtTid = s => { s = Math.max(0, Math.round(s)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  // Steg 2: rapporten
+  function vaRapport(j) {
+    const r = j.resultat || {}, v = r.vurdering || {}, t = r.tall || {}, oy = r.oyeblikk || [];
+    const liste = (tittel, l) => l && l.length ? `<h3>${tittel}</h3><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    const vo = nr => (v.oyeblikk || []).find(x => x.nr === nr) || {};
+    const andel = Math.round((t.andel_fulgt || 0) * 100);
+    $('va-innhold').innerHTML = `<div class="va-rap">
+      ${j.kamp && j.kamp.dato ? `<p class="small muted">${esc(longDate(j.kamp.dato))}${j.kamp.min != null ? ` · ${j.kamp.min} min` : ''}${j.kamp.mal ? ` · ⚽ ${j.kamp.mal}` : ''}</p>` : ''}
+      ${v.feil ? `<p class="small av">⚠️ ${esc(v.feil)}</p>` : `<div class="card"><p>${esc(v.oppsummering || '')}</p>${liste('✅ Bra', v.bra)}${liste('🎯 Jobb med', v.jobbe_med)}${liste('🏋️ Øvelser', v.ovelser)}</div>`}
+      <h3>Situasjonene dine (${oy.length})</h3>
+      ${oy.length ? oy.map(o => { const w = vo(o.nr); return `<div class="va-oy"><div class="card-head" style="margin:0"><b>${esc(w.tittel || 'Situasjon ' + o.nr)}</b><span class="pill">⏱ ${esc(o.tid || '')}</span></div>
+        <div class="imgs">${(o.bilder || []).map(n => `<img alt="" data-vimg="${esc(n)}">`).join('')}</div>
+        ${w.vurdering ? `<p class="small">${esc(w.vurdering)}</p>` : ''}${w.sikkerhet ? `<span class="va-sik ${esc(w.sikkerhet)}">Sikkerhet: ${esc(w.sikkerhet)}</span>` : ''}</div>`; }).join('')
+        : '<p class="small muted">Roboten fant ingen tydelige situasjoner der du var ved ballen.</p>'}
+      <p class="small muted">Roboten fulgte deg ${andel} % av tiden i videoen (${nb(t.minutter_fulgt || 0, 1)} av ${nb(t.minutter_video || 0, 1)} min) og fant ${t.situasjoner_ved_ballen || 0} situasjoner nær ballen. Tidene (⏱) er tid i videoen, så du kan spole dit i Spiideo. Bildene er stillbilder: Coach ser ikke fart og bevegelse, og kan ta feil – stol mest på vurderingene med høy sikkerhet.</p>
+      <button class="btn block" id="va-coach">🤖 Snakk med Coach om kampen</button>
+    </div>`;
+    $('va-innhold').querySelectorAll('[data-vimg]').forEach(img => vaBilde(j.id, img.dataset.vimg).then(u => { img.src = u; }).catch(() => { img.remove(); }));
+    $('va-coach').addEventListener('click', () => { vaLukk(); show('coach'); const inn = $('co-inn'); if (inn) { inn.value = `Se på videoanalysen fra kampen mot ${(j.kamp && j.kamp.mot) || 'motstanderen'}. Hva bør jeg fokusere på fremover?`; inn.focus(); } });
+  }
 
   const RENDER = { idag: renderIdag, trening: renderTrening, kamper: renderKamper, coach: renderCoach, sovn: renderSovn, kost: renderKost, profil: renderProfil };
   function show(tab) {

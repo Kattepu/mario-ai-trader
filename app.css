@@ -314,3 +314,32 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .co-form .btn { width: 46px; height: 46px; padding: 0; border-radius: 14px; font-size: 18px; flex: 0 0 46px; }
 .co-bunn { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
 #v-coach [hidden] { display: none !important; }
+
+/* ---------- videoanalyse ---------- */
+.va-hjelp summary { color: var(--bl); cursor: pointer; margin: -4px 0 6px; }
+.va-hjelp ol { padding-left: 18px; margin: 4px 0; }
+.va-jobb { display: flex; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+.va-jobb .grow { min-width: 0; }
+.va-bar { height: 6px; border-radius: 6px; background: #0f1716; overflow: hidden; margin-top: 6px; }
+.va-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gr2), var(--gr)); transition: width .6s; }
+.ark { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(24px + var(--safe-b)); }
+.ark[hidden] { display: none; }
+.ark-top { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: calc(10px + var(--safe-t)) 12px 10px; background: rgba(11, 17, 16, .94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.ark-top b { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ark-inn { padding: 12px; max-width: 760px; margin: 0 auto; }
+.va-velg { margin-bottom: 16px; }
+.va-skrl { overflow-x: auto; border-radius: 12px; border: 1px solid var(--line); -webkit-overflow-scrolling: touch; }
+.va-bilde { position: relative; width: 240%; max-width: 2400px; line-height: 0; cursor: crosshair; }
+.va-bilde img { width: 100%; display: block; }
+.va-bilde .bx { position: absolute; border: 1.5px solid rgba(255, 255, 255, .75); border-radius: 3px; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+.va-bilde .bx.valgt { border: 3px solid var(--rd); box-shadow: 0 0 0 2px rgba(0, 0, 0, .5), 0 0 14px rgba(242, 84, 91, .9); }
+.va-velg .rad { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+.va-velg .rad .btn.on { background: rgba(245, 185, 66, .16); color: var(--gold); border-color: rgba(245, 185, 66, .5); }
+.va-send { position: sticky; bottom: calc(10px + var(--safe-b)); z-index: 2; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.va-rap h3 { font-size: 15px; margin: 14px 0 6px; }
+.va-rap ul { margin: 0; padding-left: 20px; } .va-rap li { margin: 4px 0; }
+.va-oy { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.va-oy .imgs { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 8px -4px 6px; padding: 0 4px; }
+.va-oy .imgs img { width: 88%; flex: none; border-radius: 10px; scroll-snap-align: center; background: #0f1716; aspect-ratio: 16 / 9; object-fit: cover; }
+.va-sik { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #1b2725; color: var(--mu); }
+.va-sik.høy { color: var(--gr); } .va-sik.lav { color: var(--gold); }

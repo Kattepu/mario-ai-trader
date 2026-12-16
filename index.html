@@ -172,6 +172,29 @@
       <div id="kl-liste"></div>
     </div>
 
+    <div class="card" id="va">
+      <div class="card-head"><h2>🎥 Videoanalyse</h2><span class="pill" id="va-pill">Robot</span></div>
+      <p class="small muted">Roboten ser hele kampen din på video, følger deg rundt på banen og plukker ut situasjonene der du er ved ballen. Coach går gjennom dem og forteller deg hva som var bra og hva du kan jobbe med.</p>
+      <div id="va-krav"></div>
+      <details class="klny" id="va-ny">
+        <summary class="btn primary block">🎥 Analyser en kamp</summary>
+        <label class="lbl" for="va-kamp">Kamp</label>
+        <select id="va-kamp" class="inp"></select>
+        <label class="lbl" for="va-url">Lenke til videoen</label>
+        <input id="va-url" class="inp" type="url" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/…">
+        <details class="va-hjelp"><summary class="small">Hvordan får jeg en lenke?</summary>
+          <ol class="small muted">
+            <li>Få kampvideoen fra klubben (Spiideo) – last den ned på telefonen, eller be om en nedlastingslenke.</li>
+            <li>Legg fila i Google Drive (eller Dropbox / OneDrive) fra Filer-appen.</li>
+            <li>Trykk «Del» → «Alle med lenken» → «Kopier lenke», og lim den inn her.</li>
+          </ol>
+          <p class="small muted">En direkte nedlastingslenke fra Spiideo eller klubben virker også. Lenken lagres bare på serveren din, aldri offentlig, og slettes når analysen er ferdig.</p>
+        </details>
+        <button id="va-start" class="btn primary block">Start roboten</button>
+      </details>
+      <div id="va-liste"></div>
+    </div>
+
     <div class="card">
       <div class="card-head"><h2>Neste kamper</h2><span class="pill" id="tl-pill">Rana FK</span></div>
       <div id="tl-kommende"></div>
@@ -382,6 +405,10 @@
 
 <div id="toast" class="toast" hidden></div>
 
+  <div id="va-ark" class="ark" hidden>
+    <div class="ark-top"><button id="va-lukk" class="btn tiny ghost" aria-label="Lukk">‹ Tilbake</button><b id="va-tittel">Videoanalyse</b><span></span></div>
+    <div id="va-innhold" class="ark-inn"></div>
+  </div>
 <script src="app.js"></script>
 </body>
 </html>

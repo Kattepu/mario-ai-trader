@@ -421,11 +421,11 @@ def kjor(jid: str):
         logg('ferdig')
     except Fel as e:
         logg('stoppet med melding til brukeren')
-        jobb.lagre(status='feil', melding=str(e))
+        jobb.lagre(status='feil', melding=str(e), url=None)
     except Exception as e:
         logg('feil:', type(e).__name__)
         traceback.print_exc(limit=3, file=open(os.devnull, 'w'))  # ikke i offentlig logg
-        jobb.lagre(status='feil', melding='Roboten fikk en uventet feil (' + type(e).__name__ + '). Prøv igjen, eller si ifra.')
+        jobb.lagre(status='feil', melding='Roboten fikk en uventet feil (' + type(e).__name__ + '). Prøv igjen, eller si ifra.', url=None)
 
 
 if __name__ == '__main__':
