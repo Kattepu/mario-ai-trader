@@ -3,12 +3,14 @@ import cv2
 from ultralytics import YOLO
 UA = {'User-Agent': 'MarioFotball-test/1.0 (testing; github actions)'}
 def get(u): return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read()
-q = urllib.parse.urlencode({'action': 'query', 'format': 'json', 'generator': 'search', 'gsrsearch': 'association football match filetype:video', 'gsrnamespace': 6, 'gsrlimit': 30, 'prop': 'videoinfo', 'viprop': 'url|size|mime|dimensions|mediatype'})
-j = json.loads(get('https://commons.wikimedia.org/w/api.php?' + q))
 kand = []
-for p in j['query']['pages'].values():
-    vi = (p.get('videoinfo') or [{}])[0]
-    if vi.get('size', 0) < 400e6 and vi.get('width', 0) >= 1000: kand.append((vi['size'], p['title'], vi['url'], vi.get('width'), vi.get('height')))
+for sok in ['football match filetype:video', 'soccer filetype:video', 'fotball filetype:video', 'football game filetype:video', 'Fußball Spiel filetype:video']:
+    q = urllib.parse.urlencode({'action': 'query', 'format': 'json', 'generator': 'search', 'gsrsearch': sok, 'gsrnamespace': 6, 'gsrlimit': 50, 'prop': 'videoinfo', 'viprop': 'url|size|mime|dimensions|mediatype'})
+    j = json.loads(get('https://commons.wikimedia.org/w/api.php?' + q))
+    print('SØK', sok, len(j.get('query', {}).get('pages', {})))
+    for p in j.get('query', {}).get('pages', {}).values():
+        vi = (p.get('videoinfo') or [{}])[0]
+        if 5e6 < vi.get('size', 0) < 400e6 and vi.get('width', 0) >= 1000: kand.append((vi['size'], p['title'], vi['url'], vi.get('width'), vi.get('height')))
 kand.sort(reverse=True)
 for k in kand[:8]: print('KAND', k[1], int(k[0]/1e6), 'MB', k[3], 'x', k[4])
 tittel, url = kand[0][1], kand[0][2]
