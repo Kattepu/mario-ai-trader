@@ -254,3 +254,29 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .sb i { display: block; height: 100%; border-radius: 99px; }
 .sb .z1 { background: #60a5fa; } .sb .z2 { background: #22c55e; } .sb .z3 { background: #facc15; } .sb .z4 { background: #f97316; } .sb .z5 { background: #ef4444; }
 #okt-gjen { margin-top: 8px; }
+
+/* ---------- velkomstskjerm ---------- */
+.velkommen { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(700px 500px at 50% 20%, rgba(34,197,94,.28), transparent 70%), var(--bg);
+  transition: opacity .5s ease, transform .5s ease; cursor: pointer; }
+.velkommen.ut { opacity: 0; transform: scale(1.04); pointer-events: none; }
+.velkommen[hidden] { display: none; }
+.vk-glow { position: absolute; width: 260px; height: 260px; border-radius: 50%; top: calc(50% - 230px);
+  background: radial-gradient(circle, rgba(245,185,66,.18), transparent 70%); animation: vkPuls 2.4s ease-in-out infinite; }
+.vk-inner { position: relative; text-align: center; max-width: 340px; }
+.vk-logo { width: 92px; height: 92px; border-radius: 24px; box-shadow: 0 12px 40px rgba(34,197,94,.35);
+  animation: vkInn .7s cubic-bezier(.2,1.4,.4,1) both; }
+.vk-hils { margin-top: 22px; font-size: 17px; color: var(--mu); animation: vkOpp .6s .25s both; }
+.vk-navn { font-size: 40px; font-weight: 900; letter-spacing: -.5px; margin-top: 2px; animation: vkOpp .6s .4s both; }
+.vk-navn b { font-weight: 900;
+  background: linear-gradient(90deg, #fff, var(--gr) 60%, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.vk-info { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; animation: vkOpp .6s .6s both; }
+.vk-info span { padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; }
+.vk-info .hi { color: var(--gr); border-color: rgba(34,197,94,.4); } .vk-info .mid { color: var(--ye); border-color: rgba(250,204,21,.4); } .vk-info .lo { color: var(--rd); border-color: rgba(242,84,91,.4); }
+.vk-tips { margin-top: 16px; font-size: 14px; line-height: 1.5; animation: vkOpp .6s .8s both; }
+.vk-trykk { margin-top: 26px; font-size: 12px; letter-spacing: .5px; text-transform: uppercase; animation: vkOpp .6s 1.2s both, vkBlink 2s 1.8s infinite; }
+@keyframes vkInn { from { opacity: 0; transform: scale(.5) rotate(-12deg); } }
+@keyframes vkOpp { from { opacity: 0; transform: translateY(12px); } }
+@keyframes vkPuls { 50% { transform: scale(1.15); opacity: .6; } }
+@keyframes vkBlink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .velkommen *, .velkommen { animation: none !important; transition: none !important; } }

@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f2.9';
+  const VER = 'f3.0';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -1094,6 +1094,31 @@
     D.whoop = null; save(); renderAll(); renderWhoop(); toast('WHOOP er koblet fra');
   });
   $('whoop-kode-ok').addEventListener('click', () => { const k = $('whoop-kode').value.trim(); if (k) whoopClaim(k); });
+
+  // ---------- velkomstskjerm ved åpning ----------
+  function velkommen() {
+    const el = $('velkommen'); if (!el) return;
+    const t = new Date().getHours(), navn = (D.profil.navn || 'Mario').trim().split(/\s+/)[0];
+    $('vk-hils').textContent = bursdag() ? 'Gratulerer med dagen 🎂' : t < 5 ? 'God natt' : t < 10 ? 'God morgen' : t < 17 ? 'Velkommen tilbake' : t < 22 ? 'God kveld' : 'God natt';
+    $('vk-navn').innerHTML = `<b>${esc(navn)}</b> ${bursdag() ? '🎉' : '⚽'}`;
+    const chips = [], wr = wRest();
+    if (wr && wr.score != null) chips.push(`<span class="${wr.score >= 67 ? 'hi' : wr.score >= 34 ? 'mid' : 'lo'}">💚 ${wr.score}% restitusjon</span>`);
+    const st = streak(); if (st > 0) chips.push(`<span>🔥 ${st} ${st === 1 ? 'dag' : 'dager'} på rad</span>`);
+    const { neste } = kampDiff();
+    if (neste === 0) chips.push('<span class="hi">⚽ Kampdag!</span>'); else if (neste === 1) chips.push('<span>⚽ Kamp i morgen</span>'); else if (neste != null && neste <= 14) chips.push(`<span>⚽ Kamp om ${neste} dager</span>`);
+    $('vk-info').innerHTML = chips.join('');
+    const dt = dagType(), tips = { kamp: 'Det er kampdag. Spis godt 3–4 t før avspark og gi alt! 💪', md1: 'Dagen før kamp: lett økt, ekstra karbo og tidlig i seng.', 'md+1': 'Restitusjonsdag – rolig bevegelse, mat og søvn.', hard: 'Hard treningsdag – fyll på med energi og kjør på!', moderat: 'Moderat dag – kvalitet foran kvantitet.', lav: 'Lavsesong – bygg vanene som gjør deg bedre neste år.', trening: 'Bli den beste versjonen av deg selv.' };
+    $('vk-tips').textContent = wr && wr.score != null && wr.score < 34 ? 'Kroppen er sliten i dag – prioriter restitusjon. 🧘' : tips[dt] || tips.trening;
+    let borte = false;
+    const lukk = () => { if (borte) return; borte = true; el.classList.add('ut'); setTimeout(() => { el.hidden = true; }, 520); };
+    el.hidden = false; el.classList.remove('ut');
+    el.addEventListener('click', lukk, { once: true });
+    setTimeout(lukk, 3200);
+  }
+  // vis ved åpning, men ikke når appen bare laster seg selv på nytt etter en oppdatering
+  if (Date.now() - (+sessionStorage.getItem('mf.reload') || 0) < 15000) $('velkommen').hidden = true; else velkommen();
+  // og når du kommer tilbake til appen etter mer enn 30 min
+  { let skjult = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) skjult = Date.now(); else if (skjult && Date.now() - skjult > 30 * 60000) velkommen(); }); }
 
   {
     const q = new URLSearchParams(location.search), k = q.get('whoop');
