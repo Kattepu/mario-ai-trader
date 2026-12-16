@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f2.7';
+  const VER = 'f2.8';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -659,6 +659,23 @@
   const karKl = k => !k ? 'k0' : k >= 8 ? 'k8' : k >= 7 ? 'k7' : k >= 6 ? 'k6' : 'k5';
   const resKl = r => { const m = /^(\d+)\s*[-–]\s*(\d+)$/.exec(r || ''); return !m ? '' : +m[1] > +m[2] ? 'v' : +m[1] < +m[2] ? 't' : 'u'; };
   function sesongKamper() { const y = new Date().getMonth() < 2 ? new Date().getFullYear() - 1 : new Date().getFullYear(); return D.kamper.filter(k => k.dato.slice(0, 4) === String(y)); }
+  // ---------- KAMPER-fanen: kamplogg, terminliste og resultater ----------
+  function renderKamper() {
+    renderKamplogg();
+    const ns = naaMinus3(), kom = fixKamper().filter(k => k.start >= ns).slice(0, 10);
+    $('tl-kommende').innerHTML = kom.length ? kom.map(k => { const m = motFra(k.tittel), dd = dagDiff(k.start.slice(0, 10));
+      return `<div class="list-item"><div class="ic">${m.hb === 'H' ? '🏠' : '✈️'}</div><div class="grow"><b>${esc(k.tittel)}</b>
+        <p class="small muted">${esc(longDate(k.start.slice(0, 10)))}${k.heldag ? '' : ' kl. ' + k.start.slice(11, 16)}${k.sted ? ' · ' + esc(k.sted) : ''}</p></div><span class="pill">${dd === 0 ? 'I dag' : dd === 1 ? 'I morgen' : dd + ' d'}</span></div>`; }).join('')
+      : '<p class="small muted">Ingen kommende kamper er lagt ut ennå. Terminlisten for neste sesong dukker opp her automatisk.</p>';
+    const lagId = D.mf && D.mf.lagId, spilte = ((D.mf && D.mf.kamper) || []).filter(k => k.res && !/trening/i.test(k.turnering || '')).slice(-8).reverse();
+    const vut = k => { const h = k.hjemme.id === lagId, e = h ? k.res[0] : k.res[1], m = h ? k.res[1] : k.res[0]; return e > m ? 'v' : e < m ? 't' : 'u'; };
+    $('tl-form').textContent = spilte.length ? 'Form: ' + spilte.slice(0, 5).map(k => ({ v: 'V', u: 'U', t: 'T' })[vut(k)]).join(' ') : '';
+    $('tl-res').innerHTML = spilte.length ? spilte.map(k => {
+      const meg = D.kamper.find(x => x.fiksKamp === k.id), v = vut(k);
+      return `<div class="list-item"><div class="ic"><span class="vut ${v}">${({ v: 'V', u: 'U', t: 'T' })[v]}</span></div><div class="grow"><b>${esc(k.hjemme.navn)} ${k.res[0]}–${k.res[1]} ${esc(k.borte.navn)}</b>
+        <p class="small muted">${esc(longDate(k.dato))}${meg ? ` · Du: ${meg.min} min${meg.mal ? ' ⚽'.repeat(Math.min(3, meg.mal)) : ''}` : ''}</p></div></div>`; }).join('')
+      : '<p class="small muted">Koble til MinFotball under Profil for å se resultatene her.</p>';
+  }
   function renderKamplogg() {
     let ks = sesongKamper(), lbl = 'Sesong ' + (ks[0] ? ks[0].dato.slice(0, 4) : new Date().getFullYear());
     if (!ks.length && D.kamper.length) { ks = D.kamper; lbl = 'Alle kamper'; }
@@ -945,7 +962,7 @@
   $('slett').addEventListener('click', () => { if (confirm('Slette ALLE data i appen? Dette kan ikke angres.')) { D = blank(); save(); renderAll(); toast('Alt er slettet'); } });
 
   // ---------- faner ----------
-  const RENDER = { idag: renderIdag, trening: renderTrening, sovn: renderSovn, kost: renderKost, profil: renderProfil };
+  const RENDER = { idag: renderIdag, trening: renderTrening, kamper: renderKamper, sovn: renderSovn, kost: renderKost, profil: renderProfil };
   function show(tab) {
     document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'v-' + tab; });
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -953,7 +970,7 @@
   }
   document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   document.addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (b) show(b.dataset.goto); });
-  function renderAll() { renderXps(); renderMF(); renderProfil(); renderIdag(); renderTrening(); renderSovn(); renderKost(); }
+  function renderAll() { renderXps(); renderMF(); renderProfil(); renderIdag(); renderTrening(); renderKamper(); renderSovn(); renderKost(); }
 
   // Rydd bort alt fra den gamle trading-appen (samme adresse): lagrede data, robot-nøkkel og varsler.
   try { Object.keys(localStorage).filter(k => k.startsWith('mat.')).forEach(k => localStorage.removeItem(k)); } catch { /* ok */ }

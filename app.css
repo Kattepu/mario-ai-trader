@@ -133,7 +133,7 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .cicon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #0f1716; font-weight: 900; font-size: 20px; }
 .cicon.whoop { background: #000; color: #fff; letter-spacing: -1px; }
 
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr);
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; display: grid; grid-template-columns: repeat(6, 1fr);
   padding: 6px 6px calc(6px + var(--safe-b)); background: rgba(11, 17, 16, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
 .tabs button { background: none; border: 0; color: var(--mu); font-weight: 600; font-size: 11px; font-family: inherit; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 12px; }
 .tabs button span { font-size: 21px; filter: grayscale(1) opacity(.6); }
@@ -225,3 +225,8 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .tropp button b { color: var(--gr); display: inline-block; min-width: 22px; }
 .tropp button.on { border-color: var(--gr); background: rgba(34,197,94,.14); }
 .wtag.nff { color: #f87171; background: rgba(248,113,113,.12); }
+
+.tabs button { font-size: 10.5px; }
+.tabs button span { font-size: 20px; }
+.vut { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #06110b; margin-right: 2px; }
+.vut.v { background: #22c55e; } .vut.u { background: #facc15; } .vut.t { background: #f87171; }
