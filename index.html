@@ -29,11 +29,12 @@
   <section id="v-idag" class="view">
     <div class="card hero">
       <div class="ring" id="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="ring-fg"/></svg>
-        <div class="ring-txt"><b id="score">–</b><span>klar-score</span></div></div>
+        <div class="ring-txt"><b id="score">–</b><span id="score-lbl">klar-score</span></div></div>
       <div class="hero-txt">
         <p class="muted small" id="idag-dato"></p>
         <h2 id="anb-tittel">Sjekk inn for i dag</h2>
         <p id="anb-tekst" class="muted">Svar på 5 raske spørsmål, så sier appen hvor hardt du bør trene i dag.</p>
+        <p id="hero-whoop" class="small whoop-line" hidden></p>
       </div>
     </div>
 
@@ -98,6 +99,11 @@
       <div id="rekorder"></div>
     </div>
 
+    <div class="card" id="whoop-okter-kort" hidden>
+      <div class="card-head"><h2>Økter fra WHOOP</h2><span class="pill">⌚ Automatisk</span></div>
+      <div id="whoop-okter"></div>
+    </div>
+
     <div class="card">
       <div class="card-head"><h2>Siste økter</h2></div>
       <div id="okt-liste"></div>
@@ -118,6 +124,7 @@
     </div>
     <div class="card">
       <div class="card-head"><h2>Siste 14 netter</h2></div>
+      <p id="sovn-whoop" class="small whoop-line" hidden></p>
       <div id="sovn-chart" class="chart"></div>
       <p id="sovn-txt" class="small muted"></p>
     </div>
@@ -209,7 +216,10 @@
 
     <div class="card">
       <div class="card-head"><h2>Koblinger</h2></div>
-      <div class="conn"><span class="cicon whoop">W</span><div><b>WHOOP</b><p class="small muted">Hent restitusjon, søvn, strain og økter automatisk. Kommer i neste steg.</p></div><span class="pill">Snart</span></div>
+      <div class="conn"><span class="cicon whoop">W</span><div><b>WHOOP</b><p class="small muted" id="whoop-status">Laster…</p></div><span class="pill gold" id="whoop-pill">Ikke koblet</span></div>
+      <button id="whoop-koble" class="btn primary block">⌚ Koble til WHOOP</button>
+      <div class="row"><button id="whoop-hent" class="btn" hidden>Hent nå</button><button id="whoop-fra" class="btn ghost danger" hidden>Koble fra</button></div>
+      <div id="whoop-kodeboks" class="kodeboks"><input id="whoop-kode" class="inp" placeholder="Har du en kode fra WHOOP-siden? (6 tegn)" maxlength="6" autocapitalize="characters" autocomplete="off"><button id="whoop-kode-ok" class="btn">OK</button></div>
       <div class="conn"><span class="cicon">⚽</span><div><b>Fotball-apper</b><p class="small muted">Si fra hvilke apper du bruker, så ser vi på hva som kan kobles på.</p></div><span class="pill">Snart</span></div>
     </div>
 
@@ -220,7 +230,7 @@
       <button id="reparer" class="btn block">🔧 Reparer appen (hent nyeste versjon)</button>
       <button id="slett" class="btn ghost danger block">Slett alle data</button>
     </div>
-    <p class="center small muted">Mario Fotball <span id="ver"></span> · Ikke medisinske råd – snakk med trener, lege eller fysio ved skader.</p>
+    <p class="center small muted">Mario Fotball <span id="ver"></span> · <a href="personvern.html" style="color:inherit">Personvern</a> · Ikke medisinske råd – snakk med trener, lege eller fysio ved skader.</p>
   </section>
 </main>
 

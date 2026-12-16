@@ -168,3 +168,9 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .form .sec:first-child { margin-top: 0; }
 .big-btn { height: 52px; font-size: 16px; margin-top: 14px; }
 .row > .btn { flex: 1; }
+.whoop-line { margin: 8px 0 0; color: var(--tx); }
+.whoop-line b { color: var(--gr); }
+.kodeboks { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.kodeboks .inp { margin: 0; flex: 1; text-transform: uppercase; }
+.kodeboks .btn { height: 50px; }
+.btn:disabled { opacity: .45; }

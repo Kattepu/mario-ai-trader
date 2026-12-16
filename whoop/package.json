@@ -1,0 +1,7 @@
+{
+  "name": "mario-whoop",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node test/whoop.test.mjs" },
+  "devDependencies": { "wrangler": "^4" }
+}

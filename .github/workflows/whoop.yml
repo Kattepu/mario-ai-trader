@@ -1,0 +1,85 @@
+# Mario Fotball – legger ut WHOOP-koblingen (whoop/) på Cloudflare.
+# Kjøres når du trykker «Run workflow» på GitHub, og når whoop/ endres.
+# Nøklene går rett fra GitHub-secrets til Cloudflare-secrets. De vises aldri i loggen.
+#
+# Secrets (GitHub → Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN  – påkrevd
+#   WHOOP_CLIENT_ID       – fra developer-dashboard.whoop.com (kan legges inn senere)
+#   WHOOP_CLIENT_SECRET   – fra developer-dashboard.whoop.com (kan legges inn senere)
+name: WHOOP-kobling
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['whoop/**', '.github/workflows/whoop.yml']
+
+permissions:
+  contents: write                   # for å lagre adressen i whoop-config.json
+
+concurrency:
+  group: whoop
+  cancel-in-progress: false
+
+jobs:
+  legg-ut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WHOOP_CLIENT_ID: ${{ secrets.WHOOP_CLIENT_ID }}
+      WHOOP_CLIENT_SECRET: ${{ secrets.WHOOP_CLIENT_SECRET }}
+    steps:
+      - name: Sjekk secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::Mangler secret CLOUDFLARE_API_TOKEN"; exit 1; fi
+          if [ -z "$WHOOP_CLIENT_ID" ] || [ -z "$WHOOP_CLIENT_SECRET" ]; then echo "::warning::WHOOP_CLIENT_ID/WHOOP_CLIENT_SECRET mangler ennå – serveren legges ut uten dem."; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer og test
+        working-directory: whoop
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Lagring (KV) – lages første gang
+        working-directory: whoop
+        run: |
+          set -o pipefail
+          find() { npx wrangler kv namespace list 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s.slice(s.indexOf("[")));const n=a.find(x=>/mario-whoop-db/.test(x.title));console.log(n?n.id:"")})'; }
+          id=$(find)
+          if [ -z "$id" ]; then npx wrangler kv namespace create mario-whoop-db; id=$(find); fi
+          if [ -z "$id" ]; then echo "::error::Fikk ikke laget lagring (KV)."; exit 1; fi
+          sed -i "s/SETTES_AV_WORKFLOW/$id/" wrangler.toml
+      - name: Legg ut på Cloudflare
+        working-directory: whoop
+        run: |
+          set -o pipefail
+          npx wrangler deploy 2>&1 | tee deploy.log
+          url=$(grep -o 'https://[a-zA-Z0-9.-]*\.workers\.dev' deploy.log | head -1)
+          if [ -z "$url" ]; then echo "::error::Fant ikke adressen."; exit 1; fi
+          echo "URL=$url" >> "$GITHUB_ENV"
+      - name: Lagre WHOOP-nøklene som Cloudflare-secrets
+        working-directory: whoop
+        run: |
+          if [ -n "$WHOOP_CLIENT_ID" ] && [ -n "$WHOOP_CLIENT_SECRET" ]; then
+            printf '%s' "$WHOOP_CLIENT_ID" | npx wrangler secret put WHOOP_CLIENT_ID
+            printf '%s' "$WHOOP_CLIENT_SECRET" | npx wrangler secret put WHOOP_CLIENT_SECRET
+          else
+            echo "Hopper over – WHOOP-nøklene er ikke lagt inn ennå."
+          fi
+      - name: Sjekk at serveren svarer
+        run: |
+          sleep 8
+          curl -s "$URL/" && echo
+          echo "Redirect URL som skal inn hos WHOOP: $URL/callback"
+      - name: Fortell appen hvor serveren er
+        run: |
+          git checkout -- whoop/wrangler.toml
+          printf '{ "url": "%s" }\n' "$URL" > whoop-config.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add whoop-config.json
+          git diff --cached --quiet || (git commit -m "WHOOP: adresse oppdatert" && git pull --rebase -q && git push)

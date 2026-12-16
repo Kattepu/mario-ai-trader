@@ -1,0 +1,11 @@
+# Mario Fotball – WHOOP-kobling. Legges ut av .github/workflows/whoop.yml.
+name = "mario-whoop"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+APP_URL = "https://kattepu.github.io/mario-ai-trader/"
+
+[[kv_namespaces]]
+binding = "DB"
+id = "SETTES_AV_WORKFLOW"

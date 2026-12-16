@@ -1,0 +1,208 @@
+/*
+ * Mario Fotball – WHOOP-kobling (Cloudflare Worker).
+ * Den hemmelige WHOOP-nøkkelen (client secret) og innloggingen din ligger bare her,
+ * aldri i appen. Appen får en egen tilgangsnøkkel som bare kan LESE dine WHOOP-data.
+ *
+ * Ruter:
+ *   GET  /          helse: er WHOOP satt opp?
+ *   GET  /login     sender deg til WHOOP for å godkjenne
+ *   GET  /callback  WHOOP sender deg hit etterpå → engangskode til appen
+ *   POST /claim     appen bytter engangskoden mot sin tilgangsnøkkel
+ *   POST /data      restitusjon, søvn, strain og økter siste 14 dager
+ *   POST /logout    kobler fra WHOOP
+ */
+const WHOOP = 'https://api.prod.whoop.com';
+const AUTH_URL = WHOOP + '/oauth/oauth2/auth';
+const TOKEN_URL = WHOOP + '/oauth/oauth2/token';
+const API = WHOOP + '/developer';
+const SCOPES = 'offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement';
+const ORIGINS = ['https://kattepu.github.io', 'http://localhost:8124'];
+const DAGER = 14;
+
+const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+const b64u = n => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const KODE_TEGN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // uten O/0, I/1
+const kode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => KODE_TEGN[b % KODE_TEGN.length]).join('');
+
+function cors(req) {
+  const o = req.headers.get('Origin');
+  return ORIGINS.includes(o) ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' } : {};
+}
+const json = (req, data, status = 200) => new Response(JSON.stringify(data), { status, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, cors(req)) });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function side(tittel, html) {
+  return new Response(`<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(tittel)}</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1110;color:#e8f1ee;font:16px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;padding:24px;box-sizing:border-box}
+.k{max-width:420px;width:100%;background:#121a19;border:1px solid #22302e;border-radius:20px;padding:24px;text-align:center}
+h1{font-size:22px;margin:0 0 8px}p{color:#8ea39d;margin:8px 0}.kode{font:800 34px/1 ui-monospace,monospace;letter-spacing:.18em;color:#22c55e;margin:14px 0;user-select:all}
+a.b{display:block;margin-top:16px;padding:14px;border-radius:14px;background:#22c55e;color:#04140a;font-weight:700;text-decoration:none}</style></head>
+<body><div class="k">${html}</div></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+// ---------- WHOOP-kall ----------
+async function tokenKall(env, params, fetchFn) {
+  const r = await fetchFn(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(Object.assign({ client_id: env.WHOOP_CLIENT_ID, client_secret: env.WHOOP_CLIENT_SECRET }, params)).toString(),
+  });
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch { j = {}; }
+  if (!r.ok || !j.access_token) throw new Error(`WHOOP svarte ${r.status}${j.error ? ': ' + j.error : ''}`);
+  return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 - 120000 };
+}
+
+// Gyldig tilgang. WHOOP bytter refresh-token hver gang, så vi fornyer bare når det trengs.
+async function tilgang(env, sid, fetchFn) {
+  const s = await env.DB.get('sess:' + sid, 'json');
+  if (!s) return null;
+  if (s.exp > Date.now()) return s;
+  if (!s.refresh) return null;
+  const ny = await tokenKall(env, { grant_type: 'refresh_token', refresh_token: s.refresh, scope: 'offline' }, fetchFn);
+  const lagret = Object.assign({}, s, ny, { refresh: ny.refresh || s.refresh });
+  await env.DB.put('sess:' + sid, JSON.stringify(lagret));
+  return lagret;
+}
+
+async function hentAlle(path, token, start, fetchFn) {
+  const out = [];
+  let neste = null;
+  for (let side = 0; side < 6; side++) {
+    const u = new URL(API + path);
+    u.searchParams.set('start', start); u.searchParams.set('limit', '25');
+    if (neste) u.searchParams.set('nextToken', neste);
+    const r = await fetchFn(u.toString(), { headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 401) { const e = new Error('utløpt'); e.code = 401; throw e; }
+    if (!r.ok) throw new Error(`WHOOP ${path} svarte ${r.status}`);
+    const j = await r.json();
+    out.push(...(j.records || []));
+    neste = j.next_token || j.nextToken || null;
+    if (!neste) break;
+  }
+  return out;
+}
+
+// Lokal dato (YYYY-MM-DD) fra ISO-tid + WHOOP sin tidssone-forskyvning («+01:00»)
+export function lokalDato(iso, off) {
+  if (!iso) return null;
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(off || '+00:00');
+  const min = m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0;
+  return new Date(Date.parse(iso) + min * 60000).toISOString().slice(0, 10);
+}
+const r1 = (x, d = 1) => x == null || !isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
+
+// Gjør WHOOP-dataene om til et lite, enkelt format for appen
+export function forenkle({ recovery = [], sleep = [], cycle = [], workout = [] }) {
+  const sovnById = new Map(sleep.map(s => [String(s.id), s]));
+  const sovn = sleep.filter(s => !s.nap && s.score_state === 'SCORED' && s.score).map(s => {
+    const st = s.score.stage_summary || {};
+    const sovet = (st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0);
+    return {
+      dato: lokalDato(s.end, s.timezone_offset), timer: r1(sovet / 36e5, 2), iSeng: r1((st.total_in_bed_time_milli || 0) / 36e5, 2),
+      dyp: r1((st.total_slow_wave_sleep_time_milli || 0) / 36e5, 2), rem: r1((st.total_rem_sleep_time_milli || 0) / 36e5, 2),
+      ytelse: r1(s.score.sleep_performance_percentage, 0), effektivitet: r1(s.score.sleep_efficiency_percentage, 0),
+      start: s.start, slutt: s.end,
+    };
+  });
+  const rest = recovery.filter(r => r.score_state === 'SCORED' && r.score).map(r => {
+    const s = sovnById.get(String(r.sleep_id));
+    return {
+      dato: s ? lokalDato(s.end, s.timezone_offset) : lokalDato(r.created_at, '+00:00'),
+      score: r1(r.score.recovery_score, 0), hvilepuls: r1(r.score.resting_heart_rate, 0), hrv: r1(r.score.hrv_rmssd_milli, 0),
+      spo2: r1(r.score.spo2_percentage, 1), hudtemp: r1(r.score.skin_temp_celsius, 1), kalibrerer: !!r.score.user_calibrating,
+    };
+  });
+  const strain = cycle.filter(c => c.score).map(c => ({ dato: lokalDato(c.start, c.timezone_offset), strain: r1(c.score.strain, 1), kj: r1(c.score.kilojoule, 0), snittpuls: r1(c.score.average_heart_rate, 0) }));
+  const okter = workout.filter(w => w.score_state === 'SCORED' && w.score).map(w => ({
+    id: String(w.id), dato: lokalDato(w.start, w.timezone_offset), start: w.start,
+    min: Math.max(1, Math.round((Date.parse(w.end) - Date.parse(w.start)) / 60000)),
+    sport: w.sport_name || (w.sport_id != null ? 'sport ' + w.sport_id : 'Økt'),
+    strain: r1(w.score.strain, 1), snittpuls: r1(w.score.average_heart_rate, 0), makspuls: r1(w.score.max_heart_rate, 0),
+    kj: r1(w.score.kilojoule, 0), meter: r1(w.score.distance_meter, 0),
+  }));
+  const sorter = a => a.sort((x, y) => String(y.dato).localeCompare(String(x.dato)));
+  return { restitusjon: sorter(rest), sovn: sorter(sovn), strain: sorter(strain), okter: sorter(okter) };
+}
+
+// ---------- ruter ----------
+export async function handle(req, env, deps = {}) {
+  const fetchFn = deps.fetch || fetch;
+  const url = new URL(req.url), path = url.pathname;
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
+  const klar = !!(env.WHOOP_CLIENT_ID && env.WHOOP_CLIENT_SECRET);
+  const appUrl = env.APP_URL || 'https://kattepu.github.io/mario-ai-trader/';
+  const redirectUri = url.origin + '/callback';
+
+  if (req.method === 'GET' && path === '/') return json(req, { ok: true, navn: 'Mario Fotball WHOOP-kobling', konfigurert: klar, redirect_uri: redirectUri });
+  if (!env.DB) return json(req, { feil: 'Serveren mangler lagring (KV).' }, 500);
+
+  if (req.method === 'GET' && path === '/login') {
+    if (!klar) return side('WHOOP ikke satt opp', '<h1>WHOOP er ikke satt opp ennå</h1><p>Client ID og Client Secret mangler på serveren.</p>');
+    const state = hex(32);
+    await env.DB.put('state:' + state, '1', { expirationTtl: 900 });
+    const u = new URL(AUTH_URL);
+    u.searchParams.set('response_type', 'code'); u.searchParams.set('client_id', env.WHOOP_CLIENT_ID);
+    u.searchParams.set('redirect_uri', redirectUri); u.searchParams.set('scope', SCOPES); u.searchParams.set('state', state);
+    return Response.redirect(u.toString(), 302);
+  }
+
+  if (req.method === 'GET' && path === '/callback') {
+    const feil = url.searchParams.get('error');
+    if (feil) return side('Avbrutt', `<h1>WHOOP ble ikke koblet til</h1><p>${esc(url.searchParams.get('error_description') || feil)}</p><a class="b" href="${esc(appUrl)}">Tilbake til appen</a>`);
+    const state = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
+    if (!state || !(await env.DB.get('state:' + state))) return side('Utløpt', '<h1>Lenken er utløpt</h1><p>Gå tilbake til appen og trykk «Koble til WHOOP» på nytt.</p>');
+    await env.DB.delete('state:' + state);
+    let t;
+    try { t = await tokenKall(env, { grant_type: 'authorization_code', code, redirect_uri: redirectUri }, fetchFn); }
+    catch (e) { return side('Feil', `<h1>Noe gikk galt</h1><p>${esc(e.message)}</p><a class="b" href="${esc(appUrl)}">Tilbake til appen</a>`); }
+    const sid = b64u(32), k = kode();
+    await env.DB.put('sess:' + sid, JSON.stringify(Object.assign({ laget: Date.now() }, t)));
+    await env.DB.put('claim:' + k, sid, { expirationTtl: 900 });
+    const tilbake = appUrl + '?whoop=' + k;
+    return side('WHOOP koblet til', `<h1>WHOOP er koblet til ✓</h1><p>Går tilbake til appen…</p>
+      <a class="b" href="${esc(tilbake)}">Tilbake til Mario Fotball</a>
+      <p style="margin-top:20px">Hvis appen ikke henter dataene selv, skriv denne koden under Profil → WHOOP:</p><div class="kode">${k}</div>
+      <script>setTimeout(function(){location.href=${JSON.stringify(tilbake)}},1200)</script>`);
+  }
+
+  if (req.method !== 'POST') return json(req, { feil: 'Ikke funnet.' }, 404);
+  const body = await req.json().catch(() => ({}));
+
+  if (path === '/claim') {
+    const k = String(body.kode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const sid = k.length === 6 ? await env.DB.get('claim:' + k) : null;
+    if (!sid) return json(req, { feil: 'Ukjent eller utløpt kode. Koble til WHOOP på nytt.' }, 400);
+    await env.DB.delete('claim:' + k);
+    return json(req, { ok: true, sid });
+  }
+
+  const sid = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!/^[A-Za-z0-9_-]{40,}$/.test(sid)) return json(req, { feil: 'Ikke koblet til.' }, 401);
+
+  if (path === '/data') {
+    let s;
+    try { s = await tilgang(env, sid, fetchFn); } catch (e) { return json(req, { feil: 'WHOOP-innloggingen har gått ut. Koble til på nytt.', detalj: e.message }, 401); }
+    if (!s) return json(req, { feil: 'Ikke koblet til. Koble til WHOOP på nytt.' }, 401);
+    const start = new Date(Date.now() - (DAGER + 1) * 864e5).toISOString();
+    try {
+      const [recovery, sleep, cycle, workout] = await Promise.all(['/v2/recovery', '/v2/activity/sleep', '/v2/cycle', '/v2/activity/workout'].map(p => hentAlle(p, s.access, start, fetchFn)));
+      return json(req, Object.assign({ ok: true, hentet: Date.now() }, forenkle({ recovery, sleep, cycle, workout })));
+    } catch (e) {
+      if (e.code === 401) { await env.DB.put('sess:' + sid, JSON.stringify(Object.assign({}, s, { exp: 0 }))); return json(req, { feil: 'Prøv igjen – tilgangen ble fornyet.' }, 503); }
+      return json(req, { feil: 'Fikk ikke hentet data fra WHOOP: ' + e.message }, 502);
+    }
+  }
+
+  if (path === '/logout') {
+    const s = await env.DB.get('sess:' + sid, 'json');
+    if (s && s.access) { try { await fetchFn(API + '/v2/user/access', { method: 'DELETE', headers: { Authorization: 'Bearer ' + s.access } }); } catch { /* fjernes uansett */ } }
+    await env.DB.delete('sess:' + sid);
+    return json(req, { ok: true });
+  }
+
+  return json(req, { feil: 'Ikke funnet.' }, 404);
+}
+
+export default { fetch: (req, env) => handle(req, env) };

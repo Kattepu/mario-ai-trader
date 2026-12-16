@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.6';
+  const VER = 'f1.7';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -60,6 +60,13 @@
   const svak = () => D.profil.fot === 'Høyre' ? 'venstre' : D.profil.fot === 'Venstre' ? 'høyre' : '';
   const sf = t => { const w = svak(); return w ? t.replace(/svak fot/gi, `${w} fot`).replace(/svakfot/gi, `${w}fot`) : t; };
   const ving = () => /ving/i.test(D.profil.pos || '');
+
+  // ---------- WHOOP-data (hentet via WHOOP-koblingen, lagret på telefonen) ----------
+  const WD = () => (D.whoop && D.whoop.data) || {};
+  const wFinn = (liste, k) => (WD()[liste] || []).find(x => x.dato === k) || null;
+  const wRest = (k = today()) => wFinn('restitusjon', k);
+  const wSovn = k => wFinn('sovn', k);
+  const sovnTimer = k => { const d = peek(k), w = wSovn(k); return d.sovn ? d.sovn.t : w ? w.timer : d.sjekk ? d.sjekk.sovn : null; };
   const protMal = () => D.profil.vekt ? Math.round(D.profil.vekt * 1.6) : 100;
   const VANN_MAL = 10;
 
@@ -224,15 +231,21 @@
     if (d.sjekk) {
       Object.assign(sjekk, d.sjekk); $('i-sovn').value = d.sjekk.sovn;
     } else if (d.sovn) $('i-sovn').value = Math.round(d.sovn.t * 2) / 2;
+    else if (wSovn(k)) $('i-sovn').value = Math.round(wSovn(k).timer * 2) / 2;
     $('v-sovn').textContent = nb($('i-sovn').value, $('i-sovn').value % 1 ? 1 : 0) + ' t';
     $('sjekk-ok').hidden = !d.sjekk;
     $('lagre-sjekk').textContent = d.sjekk ? 'Oppdater innsjekk' : 'Lagre innsjekk';
     scales();
 
-    const sc = score(), hero = document.querySelector('.hero');
-    $('score').textContent = sc == null ? '–' : sc;
+    const hero = document.querySelector('.hero'), wr = wRest();
+    const sc = wr ? wr.score : score();
+    $('score').textContent = sc == null ? '–' : sc + (wr ? '%' : '');
+    $('score-lbl').textContent = wr ? 'WHOOP' : 'klar-score';
     $('ring-fg').style.strokeDashoffset = 326.7 * (1 - (sc || 0) / 100);
-    const lvl = sc == null ? '' : sc >= 75 ? 'hi' : sc >= 55 ? 'mid' : 'lo';
+    // WHOOP: grønn ≥ 67, gul 34–66, rød < 33 · egen score: 75 / 55
+    const lvl = sc == null ? '' : wr ? (sc >= 67 ? 'hi' : sc >= 34 ? 'mid' : 'lo') : sc >= 75 ? 'hi' : sc >= 55 ? 'mid' : 'lo';
+    $('hero-whoop').hidden = !wr;
+    if (wr) $('hero-whoop').innerHTML = [`HRV <b>${wr.hrv} ms</b>`, `hvilepuls <b>${wr.hvilepuls}</b>`, wSovn(today()) ? `søvn <b>${nb(wSovn(today()).timer, 1)} t</b>` : ''].filter(Boolean).join(' · ') + (wr.kalibrerer ? ' · <span class="muted">kalibrerer</span>' : '');
     hero.dataset.lvl = lvl;
     $('anb-tittel').textContent = lvl ? ANB[lvl][0] : `Hei ${D.profil.navn || ''}! Sjekk inn for i dag`;
     if (bursdag()) {
@@ -240,6 +253,7 @@
       if (!sessionStorage.getItem('mf.bursdag')) { sessionStorage.setItem('mf.bursdag', 1); setTimeout(confetti, 600); }
     }
     $('anb-tekst').textContent = lvl ? ANB[lvl][1] : 'Svar på 5 raske spørsmål, så sier appen hvor hardt du bør trene i dag.';
+    if (wr && d.sjekk && d.sjekk.stol <= 2) $('anb-tekst').textContent += ' Du er støl i dag – bruk lengre oppvarming og stopp hvis det gjør vondt.';
     const r = acwr();
     if (lvl && r && r > 1.5) $('anb-tekst').textContent += ' ⚠️ Belastningen har økt mye den siste uka – høyere skaderisiko.';
 
@@ -312,6 +326,16 @@
       return `<div class="rek"><span>${r[3]}</span><div class="grow">${esc(sf(r[1]).replace(/^./, c => c.toUpperCase()))}${v ? `<div class="small muted">${esc(v.dato)}</div>` : ''}</div><b>${v ? nb(v.v, r[2] === 'lav' ? 2 : 0) : '–'}</b><button class="btn tiny" data-rek="${r[0]}">Ny</button></div>`;
     }).join('');
 
+    // økter fra WHOOP
+    const wo = WD().okter || [];
+    $('whoop-okter-kort').hidden = !wo.length;
+    $('whoop-okter').innerHTML = wo.slice(0, 10).map(w => {
+      const lagt = D.okter.some(o => o.whoopId === w.id);
+      return `<div class="list-item"><div class="ic">⌚</div><div class="grow"><b>${esc(sportNavn(w.sport))}</b> · ${w.min} min · strain ${nb(w.strain, 1)}
+        <p class="small muted">${esc(longDate(w.dato))}${w.snittpuls ? ` · snittpuls ${w.snittpuls} / maks ${w.makspuls}` : ''}${w.meter ? ` · ${nb(w.meter / 1000, 1)} km` : ''}</p></div>
+        ${lagt ? '<span class="pill">✓ Lagt til</span>' : `<button class="btn tiny primary" data-wimp="${esc(w.id)}">Legg til</button>`}</div>`;
+    }).join('');
+
     // økter
     const ok = D.okter.slice().sort((a, b) => b.dato.localeCompare(a.dato) || b.id - a.id).slice(0, 15);
     $('okt-liste').innerHTML = ok.length ? ok.map(o => {
@@ -320,6 +344,16 @@
         <p class="small muted">${esc(longDate(o.dato))} · belastning ${nb(load(o))}${o.notat ? ' · ' + esc(o.notat) : ''}</p></div><button class="x" data-del="${o.id}" aria-label="Slett">×</button></div>`;
     }).join('') : '<p class="muted small">Ingen økter ennå. Logg den første over!</p>';
   }
+  const SPORT = { soccer: 'Fotball', running: 'Løping', 'weightlifting': 'Styrke', 'functional-fitness': 'Funksjonell trening', cycling: 'Sykling', yoga: 'Yoga', walking: 'Gåtur', hiit: 'HIIT', stretching: 'Tøying', activity: 'Aktivitet' };
+  const sportNavn = s => SPORT[String(s).toLowerCase()] || String(s).replace(/^./, c => c.toUpperCase());
+  const typeFra = s => /soccer|football|fotball/i.test(s) ? 'fotball' : /run|løp|cycl|swim|row/i.test(s) ? 'kondis' : /weight|strength|functional|power|crossfit/i.test(s) ? 'styrke' : /yoga|stretch|walk|recovery|meditat/i.test(s) ? 'restitusjon' : /hiit|sprint/i.test(s) ? 'fart' : 'fotball';
+  const rpeFra = st => st == null ? 5 : st < 6 ? 3 : st < 9 ? 4 : st < 11 ? 5 : st < 13 ? 6 : st < 15 ? 7 : st < 17 ? 8 : st < 19 ? 9 : 10;
+  $('whoop-okter').addEventListener('click', e => {
+    const b = e.target.closest('[data-wimp]'); if (!b) return;
+    const w = (WD().okter || []).find(x => x.id === b.dataset.wimp); if (!w || D.okter.some(o => o.whoopId === w.id)) return;
+    const o = { id: Date.now(), dato: w.dato, type: typeFra(w.sport), min: w.min, rpe: rpeFra(w.strain), notat: `WHOOP: strain ${nb(w.strain, 1)}${w.snittpuls ? ', snittpuls ' + w.snittpuls : ''}`, whoopId: w.id };
+    D.okter.push(o); save(); renderTrening(); renderIdag(); toast(`Økt lagt til ✓ (hardhet ${o.rpe}/10 ut fra strain)`);
+  });
   $('okt-type').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (b) { oktType = b.dataset.type; renderTrening(); } });
   $('ov-kat').addEventListener('click', e => { const b = e.target.closest('[data-kat]'); if (b) { ovKat = b.dataset.kat; renderTrening(); } });
   $('i-min').addEventListener('input', e => { $('v-min').textContent = e.target.value + ' min'; });
@@ -352,7 +386,7 @@
     return m / 60;
   }
   function sovnSnitt(n) {
-    const v = [...Array(n)].map((_, i) => { const d = peek(daysAgo(i)); return d.sovn ? d.sovn.t : d.sjekk ? d.sjekk.sovn : null; }).filter(x => x != null);
+    const v = [...Array(n)].map((_, i) => sovnTimer(daysAgo(i))).filter(x => x != null);
     return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
   }
   const tfmt = h => `${Math.floor(h)} t ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`;
@@ -363,11 +397,14 @@
     $('lagre-sovn').textContent = s ? 'Oppdater natten' : 'Lagre natten';
     scales();
     const dager = [...Array(14)].map((_, i) => daysAgo(13 - i)), mal = sovnMal();
-    const vals = dager.map(k => { const d = peek(k); return d.sovn ? d.sovn.t : d.sjekk ? d.sjekk.sovn : 0; });
+    const vals = dager.map(k => sovnTimer(k) || 0);
     $('sovn-chart').innerHTML = dager.map((k, i) => {
       const v = vals[i], cls = !v ? 'none' : v >= mal ? '' : v >= mal - 1 ? 'warn' : 'bad';
       return `<div class="c"><em>${v ? nb(v, v % 1 ? 1 : 0) : ''}</em><i class="${cls}" style="height:${Math.max(3, v / 12 * 100)}%"></i><span>${i === 13 ? 'i natt' : dayName(k)}</span></div>`;
     }).join('');
+    const ws = wSovn(today());
+    $('sovn-whoop').hidden = !ws;
+    if (ws) $('sovn-whoop').innerHTML = `<b>WHOOP i natt:</b> ${tfmt(ws.timer)} søvn · dyp ${tfmt(ws.dyp)} · REM ${tfmt(ws.rem)}${ws.ytelse != null ? ` · søvnytelse <b>${ws.ytelse} %</b>` : ''}`;
     const s7 = sovnSnitt(7);
     $('sovn-txt').innerHTML = s7 == null ? `Mål for din alder: <b>${nb(mal, 1)} timer</b> per natt.`
       : `Snitt siste 7 dager: <b>${nb(s7, 1)} t</b> (mål ${nb(mal, 1)} t). ` + (s7 >= mal ? '<span class="up">Supert – dette gir raskere restitusjon og bedre reaksjonstid ✓</span>'
@@ -466,6 +503,75 @@
   // ny dag mens appen står åpen
   let sist = today();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== sist) { sist = today(); renderAll(); } });
+
+  // ---------- WHOOP-kobling ----------
+  const WH = { url: '', konfigurert: null, busy: false };
+  async function whoopConfig() {
+    try { const c = await (await fetch('whoop-config.json?t=' + Date.now(), { cache: 'no-store' })).json(); WH.url = (c && c.url || '').replace(/\/$/, ''); } catch { /* offline */ }
+    if (WH.url) { try { WH.konfigurert = !!(await (await fetch(WH.url + '/', { cache: 'no-store' })).json()).konfigurert; } catch { WH.konfigurert = null; } }
+    renderWhoop();
+  }
+  async function whoopKall(path, body, sid) {
+    const r = await fetch(WH.url + path, { method: 'POST', cache: 'no-store', headers: Object.assign({ 'Content-Type': 'application/json' }, sid ? { Authorization: 'Bearer ' + sid } : {}), body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({ feil: 'HTTP ' + r.status }));
+    if (!r.ok) { const e = new Error(j.feil || 'HTTP ' + r.status); e.status = r.status; throw e; }
+    return j;
+  }
+  async function whoopClaim(k) {
+    if (!WH.url) await whoopConfig();
+    try {
+      const j = await whoopKall('/claim', { kode: k });
+      D.whoop = { sid: j.sid, koblet: Date.now(), data: null, hentet: 0 }; save();
+      confetti(); toast('WHOOP er koblet til ✓');
+      await whoopHent(true);
+    } catch (e) { toast(e.message); }
+    renderWhoop();
+  }
+  async function whoopHent(manuell) {
+    if (!D.whoop || !D.whoop.sid || WH.busy) return;
+    if (!WH.url) await whoopConfig();
+    if (!WH.url) return;
+    WH.busy = true; renderWhoop();
+    try {
+      const j = await whoopKall('/data', {}, D.whoop.sid);
+      D.whoop.data = { restitusjon: j.restitusjon, sovn: j.sovn, strain: j.strain, okter: j.okter };
+      D.whoop.hentet = Date.now(); D.whoop.feil = ''; save();
+      if (manuell) toast('WHOOP-data hentet ✓');
+      renderAll();
+    } catch (e) {
+      D.whoop.feil = e.message; save();
+      if (manuell) toast(e.message);
+    } finally { WH.busy = false; renderWhoop(); }
+  }
+  function renderWhoop() {
+    const w = D.whoop, el = $('whoop-status'); if (!el) return;
+    const koblet = !!(w && w.sid);
+    $('whoop-koble').hidden = koblet; $('whoop-hent').hidden = !koblet; $('whoop-fra').hidden = !koblet;
+    $('whoop-kodeboks').hidden = koblet;
+    $('whoop-pill').textContent = koblet ? (w.feil ? 'Feil' : 'Koblet til') : WH.konfigurert === false ? 'Ikke klar' : 'Ikke koblet';
+    $('whoop-pill').className = 'pill' + (koblet && !w.feil ? '' : ' gold');
+    $('whoop-hent').textContent = WH.busy ? 'Henter…' : 'Hent nå';
+    el.textContent = koblet
+      ? (w.feil ? '⚠️ ' + w.feil : w.hentet ? `Sist hentet ${new Date(w.hentet).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}. Restitusjon, søvn og økter hentes automatisk.` : 'Henter data…')
+      : !WH.url || WH.konfigurert === false ? 'WHOOP-koblingen settes opp nå. Når den er klar, trykker du «Koble til WHOOP».'
+        : 'Logg inn med WHOOP-kontoen din. Appen får bare LESE-tilgang til restitusjon, søvn, strain og økter.';
+    $('whoop-koble').disabled = !WH.url || WH.konfigurert === false;
+  }
+  $('whoop-koble').addEventListener('click', () => { if (WH.url) location.href = WH.url + '/login'; });
+  $('whoop-hent').addEventListener('click', () => whoopHent(true));
+  $('whoop-fra').addEventListener('click', async () => {
+    if (!confirm('Koble fra WHOOP? Data som allerede er hentet blir liggende.')) return;
+    try { await whoopKall('/logout', {}, D.whoop.sid); } catch { /* slettes lokalt uansett */ }
+    D.whoop = null; save(); renderAll(); renderWhoop(); toast('WHOOP er koblet fra');
+  });
+  $('whoop-kode-ok').addEventListener('click', () => { const k = $('whoop-kode').value.trim(); if (k) whoopClaim(k); });
+
+  {
+    const q = new URLSearchParams(location.search), k = q.get('whoop');
+    if (k) { history.replaceState(null, '', location.pathname); show('profil'); whoopClaim(k); }
+    whoopConfig().then(() => { if (D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 20 * 60000) whoopHent(false); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 20 * 60000) whoopHent(false); });
+  }
 
   // ---------- offline + oppdateringer (skjer av seg selv) ----------
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

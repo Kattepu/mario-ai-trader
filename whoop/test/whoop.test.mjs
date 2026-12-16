@@ -1,0 +1,115 @@
+// Tester for WHOOP-koblingen – kjør med: cd whoop && npm test (bruker falsk WHOOP, ingen ekte nøkler)
+import assert from 'node:assert/strict';
+import { handle, forenkle, lokalDato } from '../src/index.js';
+
+let pass = 0;
+const test = async (n, fn) => { await fn(); pass++; console.log('  ✓ ' + n); };
+function kv() { const m = new Map(); return { m, get: async (k, t) => m.has(k) ? (t === 'json' ? JSON.parse(m.get(k)) : m.get(k)) : null, put: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); } }; }
+const env = () => ({ DB: kv(), WHOOP_CLIENT_ID: 'cid', WHOOP_CLIENT_SECRET: 'hemmelig', APP_URL: 'https://kattepu.github.io/mario-ai-trader/' });
+const W = 'https://whoop.test.workers.dev';
+const req = (p, o = {}) => new Request(W + p, Object.assign({ headers: { Origin: 'https://kattepu.github.io' } }, o));
+
+const DATA = {
+  '/v2/recovery': [{ cycle_id: 1, sleep_id: 's1', created_at: '2026-12-16T06:10:00Z', score_state: 'SCORED', score: { recovery_score: 78, resting_heart_rate: 51, hrv_rmssd_milli: 92.4, spo2_percentage: 96.5, skin_temp_celsius: 33.4, user_calibrating: false } }],
+  '/v2/activity/sleep': [
+    { id: 's1', start: '2026-12-15T22:30:00Z', end: '2026-12-16T06:00:00Z', timezone_offset: '+01:00', nap: false, score_state: 'SCORED', score: { stage_summary: { total_in_bed_time_milli: 7.5 * 36e5, total_light_sleep_time_milli: 3.5 * 36e5, total_slow_wave_sleep_time_milli: 1.5 * 36e5, total_rem_sleep_time_milli: 1.8 * 36e5 }, sleep_performance_percentage: 88, sleep_efficiency_percentage: 93 } },
+    { id: 's2', start: '2026-12-16T12:00:00Z', end: '2026-12-16T12:30:00Z', timezone_offset: '+01:00', nap: true, score_state: 'SCORED', score: { stage_summary: {} } },
+  ],
+  '/v2/cycle': [{ id: 1, start: '2026-12-15T06:00:00Z', timezone_offset: '+01:00', score: { strain: 14.27, kilojoule: 11000, average_heart_rate: 70 } }],
+  '/v2/activity/workout': [{ id: 'w1', start: '2026-12-15T16:00:00Z', end: '2026-12-15T17:30:00Z', timezone_offset: '+01:00', sport_name: 'soccer', score_state: 'SCORED', score: { strain: 13.1, average_heart_rate: 151, max_heart_rate: 192, kilojoule: 3100, distance_meter: 8200 } }],
+};
+
+function fakeWhoop({ utlopt = false } = {}) {
+  const kall = [];
+  let refreshNr = 0;
+  const f = async (u, o = {}) => {
+    const url = new URL(u); kall.push([o.method || 'GET', url.pathname, o.body ? String(o.body) : '']);
+    if (url.pathname === '/oauth/oauth2/token') {
+      const p = new URLSearchParams(o.body);
+      assert.equal(p.get('client_secret'), 'hemmelig');
+      if (p.get('grant_type') === 'authorization_code') { assert.equal(p.get('code'), 'abc'); assert.equal(p.get('redirect_uri'), W + '/callback'); return new Response(JSON.stringify({ access_token: 'A1', refresh_token: 'R1', expires_in: utlopt ? 0 : 3600 })); }
+      assert.equal(p.get('grant_type'), 'refresh_token'); assert.equal(p.get('scope'), 'offline');
+      refreshNr++; return new Response(JSON.stringify({ access_token: 'A' + (refreshNr + 1), refresh_token: 'R' + (refreshNr + 1), expires_in: 3600 }));
+    }
+    if (url.pathname.startsWith('/developer/v2/')) {
+      assert.match(o.headers.Authorization, /^Bearer A\d$/);
+      const p = url.pathname.replace('/developer', '');
+      if (p === '/v2/user/access') return new Response(null, { status: 204 });
+      // side 2 for søvn, for å teste nextToken
+      if (p === '/v2/activity/sleep' && !url.searchParams.get('nextToken')) return new Response(JSON.stringify({ records: [DATA[p][0]], next_token: 'neste' }));
+      if (p === '/v2/activity/sleep') return new Response(JSON.stringify({ records: [DATA[p][1]] }));
+      return new Response(JSON.stringify({ records: DATA[p] || [] }));
+    }
+    return new Response('nei', { status: 404 });
+  };
+  return { f, kall };
+}
+
+async function kobleTil(e, w) {
+  const r = await handle(req('/login'), e, { fetch: w.f });
+  const loc = new URL(r.headers.get('Location'));
+  const state = loc.searchParams.get('state');
+  const c = await handle(req(`/callback?code=abc&state=${state}`), e, { fetch: w.f });
+  const html = await c.text();
+  const k = /\?whoop=([A-Z0-9]{6})/.exec(html)[1];
+  const cl = await (await handle(req('/claim', { method: 'POST', body: JSON.stringify({ kode: k }) }), e, { fetch: w.f })).json();
+  return { loc, html, k, sid: cl.sid };
+}
+
+console.log('WHOOP-kobling');
+await test('Helsesjekk viser om WHOOP er satt opp og hvilken redirect-adresse som brukes', async () => {
+  let j = await (await handle(req('/'), { DB: kv() })).json();
+  assert.equal(j.konfigurert, false); assert.equal(j.redirect_uri, W + '/callback');
+  j = await (await handle(req('/'), env())).json(); assert.equal(j.konfigurert, true);
+});
+await test('Innlogging: riktig WHOOP-adresse, scopes og state; engangskode → tilgangsnøkkel (bare én gang)', async () => {
+  const e = env(), w = fakeWhoop();
+  const { loc, html, k, sid } = await kobleTil(e, w);
+  assert.equal(loc.origin + loc.pathname, 'https://api.prod.whoop.com/oauth/oauth2/auth');
+  assert.equal(loc.searchParams.get('client_id'), 'cid');
+  assert.match(loc.searchParams.get('scope'), /offline/); assert.match(loc.searchParams.get('scope'), /read:recovery/);
+  assert.ok(loc.searchParams.get('state').length >= 32);
+  assert.ok(!html.includes('hemmelig') && !html.includes('A1') && !html.includes('R1'), 'ingen nøkler i siden');
+  assert.ok(sid && sid.length >= 40);
+  const igjen = await handle(req('/claim', { method: 'POST', body: JSON.stringify({ kode: k }) }), e, { fetch: w.f });
+  assert.equal(igjen.status, 400);
+});
+await test('Avviser ukjent state og manglende tilgangsnøkkel', async () => {
+  const e = env(), w = fakeWhoop();
+  assert.match(await (await handle(req('/callback?code=abc&state=feil'), e, { fetch: w.f })).text(), /utløpt/);
+  assert.equal((await handle(req('/data', { method: 'POST', body: '{}' }), e, { fetch: w.f })).status, 401);
+  assert.equal((await handle(req('/data', { method: 'POST', body: '{}', headers: { Authorization: 'Bearer ' + 'x'.repeat(43) } }), e, { fetch: w.f })).status, 401);
+});
+await test('Data: restitusjon, søvn (uten lur), strain og økter i lokal tid; flere sider hentes', async () => {
+  const e = env(), w = fakeWhoop();
+  const { sid } = await kobleTil(e, w);
+  const r = await handle(req('/data', { method: 'POST', body: '{}', headers: { Authorization: 'Bearer ' + sid, Origin: 'https://kattepu.github.io' } }), e, { fetch: w.f });
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://kattepu.github.io');
+  const j = await r.json();
+  assert.deepEqual(j.restitusjon[0], { dato: '2026-12-16', score: 78, hvilepuls: 51, hrv: 92, spo2: 96.5, hudtemp: 33.4, kalibrerer: false });
+  assert.equal(j.sovn.length, 1); assert.equal(j.sovn[0].dato, '2026-12-16'); assert.equal(j.sovn[0].timer, 6.8); assert.equal(j.sovn[0].ytelse, 88);
+  assert.equal(j.strain[0].strain, 14.3);
+  assert.deepEqual([j.okter[0].sport, j.okter[0].min, j.okter[0].strain, j.okter[0].dato], ['soccer', 90, 13.1, '2026-12-15']);
+  assert.ok(w.kall.some(k => k[1] === '/developer/v2/activity/sleep'));
+});
+await test('Utløpt tilgang fornyes med refresh-token (offline), og nytt refresh-token lagres', async () => {
+  const e = env(), w = fakeWhoop({ utlopt: true });
+  const { sid } = await kobleTil(e, w);
+  const j = await (await handle(req('/data', { method: 'POST', body: '{}', headers: { Authorization: 'Bearer ' + sid } }), e, { fetch: w.f })).json();
+  assert.equal(j.ok, true);
+  const s = JSON.parse(e.DB.m.get('sess:' + sid));
+  assert.equal(s.refresh, 'R2'); assert.equal(s.access, 'A2');
+});
+await test('Koble fra: trekker tilgangen hos WHOOP og sletter økta', async () => {
+  const e = env(), w = fakeWhoop();
+  const { sid } = await kobleTil(e, w);
+  await handle(req('/logout', { method: 'POST', body: '{}', headers: { Authorization: 'Bearer ' + sid } }), e, { fetch: w.f });
+  assert.ok(w.kall.some(k => k[0] === 'DELETE' && k[1] === '/developer/v2/user/access'));
+  assert.equal(e.DB.m.has('sess:' + sid), false);
+});
+await test('Lokal dato håndterer tidssoner', async () => {
+  assert.equal(lokalDato('2026-12-15T23:30:00Z', '+01:00'), '2026-12-16');
+  assert.equal(lokalDato('2026-12-16T03:00:00Z', '-05:00'), '2026-12-15');
+  assert.deepEqual(forenkle({}), { restitusjon: [], sovn: [], strain: [], okter: [] });
+});
+console.log(`\n${pass} tester bestått – alt OK`);

@@ -19,13 +19,25 @@ Alle data lagres **bare på telefonen** (ingen konto, ingen server). Appen virke
 
 ## Filer
 
-`index.html` · `app.js` · `app.css` · `sw.js` (offline) · `manifest.json` · `icons/`
+`index.html` · `app.js` · `app.css` · `sw.js` (offline) · `manifest.json` · `icons/` · `personvern.html` · `whoop/` (WHOOP-server) · `whoop-config.json`
 
 Ny versjon: øk `VERSION` i `sw.js` og `VER` i `app.js`.
 
+## WHOOP
+
+`whoop/` er en liten Cloudflare-server som holder WHOOP-nøkkelen (client secret) og innloggingen.
+Appen henter restitusjon, søvn, strain og økter (siste 14 dager) med **bare lesetilgang**.
+
+Oppsett:
+1. Lag en app på developer-dashboard.whoop.com med Redirect URL `https://mario-whoop.mario-anb07.workers.dev/callback`
+   og personvern-siden `https://kattepu.github.io/mario-ai-trader/personvern.html`.
+2. Legg inn GitHub-secrets `WHOOP_CLIENT_ID` og `WHOOP_CLIENT_SECRET`.
+3. Kjør workflowen «WHOOP-kobling». Trykk så «Koble til WHOOP» under Profil i appen.
+
+Tester: `cd whoop && npm test`.
+
 ## Planer
 
-1. **WHOOP**: hente restitusjon, søvn, strain og økter automatisk (krever en liten server for den hemmelige nøkkelen).
-2. Koble på fotball-apper du bruker.
+1. Koble på fotball-apper du bruker.
 
 > Ikke medisinske råd. Snakk med trener, lege eller fysio ved skader.
