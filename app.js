@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.9';
+  const VER = 'f1.9b';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
