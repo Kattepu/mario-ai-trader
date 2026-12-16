@@ -6,9 +6,9 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
-          mkdir ut
-          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/kamp/?fiksId=8987709" > ut/kamp.html
-          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/kamper/?fiksId=206540" > ut/lagkamper.html
-          ls -la ut
-      - uses: actions/upload-artifact@v4
-        with: { name: fotballhtml, path: ut, retention-days: 1 }
+          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/kamp/?fiksId=8987709" > kamp.html
+          curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/kamper/?fiksId=206540" > lagkamper.html
+          for f in kamp lagkamper; do
+            python3 -c "import re,sys;h=open('$f.html',encoding='utf-8').read();h=re.sub(r'<svg.*?</svg>','',h,flags=re.S);h=re.sub(r'<script.*?</script>','',h,flags=re.S);h=re.sub(r'<head.*?</head>','',h,flags=re.S);h=re.sub(r'\s+',' ',h);open('$f.min','w').write(h)"
+            echo "BEGIN-$f"; gzip -9c $f.min | base64 -w0; echo; echo "END-$f"
+          done
