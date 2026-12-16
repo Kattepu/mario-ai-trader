@@ -4,13 +4,10 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - run: |
-          UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
-          for id in 206540 210657; do
-            echo "== lag $id"
-            curl -sL -A "$UA" "https://www.fotball.no/fotballdata/lag/kamper/?fiksId=$id" > p.html
-            grep -oE '<title>[^<]*' p.html | head -2
-            grep -oiE '<h1[^>]*>[^<]*' p.html | head -2
-            grep -oiE '(href|data-[a-z-]+)="[^"]*(calendar|kalender|ics|webcal|excel|export)[^"]*"' p.html | sort -u | head -10
-            grep -oiE '>[^<]{0,40}(PostNord|OBOS|2\. div|Eliteserien)[^<]{0,40}<' p.html | sort -u | head -5
-          done
+          curl -sL -A "MarioFotball/1.0" -w "\nHTTP %{http_code}\n" "https://www.fotball.no/footballapi/Calendar/GetCalendar?teamId=206540" > k.ics
+          tail -1 k.ics; head -c 1500 k.ics; echo
+          cd whoop && node --input-type=module -e "import {lesIcs} from './src/index.js'; import fs from 'fs'; const k=lesIcs(fs.readFileSync('../k.ics','utf8')); console.log('antall', k.length); console.log(JSON.stringify(k.slice(0,3),null,1)); console.log(JSON.stringify(k.slice(-3),null,1));"
