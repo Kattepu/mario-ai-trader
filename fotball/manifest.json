@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Mario Fotball",
+  "short_name": "Mario Fotball",
+  "description": "Trening, søvn og kosthold for å bli en bedre fotballspiller.",
+  "lang": "nb",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1110",
+  "theme_color": "#0b1110",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

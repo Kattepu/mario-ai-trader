@@ -1,0 +1,402 @@
+/*
+ * Mario Fotball – trening, søvn og kosthold for fotballspillere.
+ * Alt lagres lokalt på telefonen (localStorage). Ingen konto, ingen server.
+ */
+(function () {
+  'use strict';
+  const VER = 'f1.0';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const nb = (n, d = 0) => Number(n).toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  // ---------- datoer (lokal tid) ----------
+  const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => key(new Date());
+  const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return key(d); };
+  const dayName = k => new Date(k + 'T12:00').toLocaleDateString('nb-NO', { weekday: 'short' }).replace('.', '');
+  const longDate = k => new Date(k + 'T12:00').toLocaleDateString('nb-NO', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  // ---------- lagring ----------
+  const LS = 'mf.v1';
+  const blank = () => ({ profil: { navn: 'Mario', aar: null, vekt: null, pos: '', mal: '' }, dager: {}, okter: [], rek: {} });
+  let D;
+  try { D = Object.assign(blank(), JSON.parse(localStorage.getItem(LS) || 'null') || {}); } catch { D = blank(); }
+  const save = () => localStorage.setItem(LS, JSON.stringify(D));
+  const day = (k = today()) => (D.dager[k] = D.dager[k] || {});
+  const peek = k => D.dager[k] || {};
+
+  function toast(t) {
+    const el = $('toast'); el.textContent = t; el.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2400);
+  }
+  function confetti() {
+    const em = ['⚽', '🏆', '⭐', '🔥', '💪'];
+    for (let i = 0; i < 18; i++) {
+      const s = document.createElement('span'); s.className = 'confetti'; s.textContent = em[i % em.length];
+      s.style.left = Math.random() * 100 + 'vw'; s.style.animationDelay = Math.random() * .4 + 's';
+      document.body.appendChild(s); setTimeout(() => s.remove(), 2200);
+    }
+  }
+
+  // ---------- profil-avledet ----------
+  const alder = () => D.profil.aar ? new Date().getFullYear() - D.profil.aar : null;
+  const sovnMal = () => { const a = alder(); return a == null ? 8.5 : a <= 17 ? 9 : 8; };
+  const protMal = () => D.profil.vekt ? Math.round(D.profil.vekt * 1.6) : 100;
+  const VANN_MAL = 10;
+
+  // ---------- belastning (økt-RPE: minutter × hvor hardt) ----------
+  const load = o => o.min * o.rpe;
+  function loadSum(fra, til) { // dager siden: fra (inkl.) .. til (ekskl.)
+    const a = daysAgo(til - 1), b = daysAgo(fra);
+    return D.okter.filter(o => o.dato >= a && o.dato <= b).reduce((s, o) => s + load(o), 0);
+  }
+  function acwr() {
+    if (!D.okter.length) return null;
+    const first = D.okter.reduce((m, o) => o.dato < m ? o.dato : m, today());
+    if (first > daysAgo(14)) return null; // trenger minst 2 uker
+    const akutt = loadSum(0, 7), kronisk = loadSum(0, 28) / 4;
+    return kronisk ? akutt / kronisk : null;
+  }
+
+  // ---------- klar-score ----------
+  function score(k = today()) {
+    const s = peek(k).sjekk; if (!s) return null;
+    const sc = v => (v - 1) / 4 * 100;
+    let x = .30 * clamp(s.sovn / sovnMal(), 0, 1) * 100 + .12 * sc(s.kval) + .18 * sc(s.energi) + .25 * sc(s.stol) + .15 * sc(s.humor);
+    const r = acwr(); if (r && r > 1.5) x -= 10;
+    return Math.round(clamp(x, 0, 100));
+  }
+  const ANB = {
+    hi: ['Klar for hard økt 💪', 'Kroppen er klar. Kjør på med høy intensitet – sprint, kamp eller tøff trening.'],
+    mid: ['Moderat økt 👍', 'Tren, men hold litt igjen: teknikk, pasninger og korte sprinter med god pause.'],
+    lo: ['Restitusjonsdag 🧘', 'Kroppen trenger hvile. Lett jogg, tøying, mobilitet eller rolig ballteknikk. Legg deg tidlig i kveld.'],
+  };
+
+  function streak() {
+    let n = 0, i = peek(today()).sjekk ? 0 : 1;
+    while (peek(daysAgo(i)).sjekk) { n++; i++; }
+    return n;
+  }
+
+  // ---------- innhold ----------
+  const SKALA = { kval: ['😫', '😕', '😐', '🙂', '🤩'], energi: ['🪫', '😴', '😐', '⚡', '🚀'], stol: ['🤕', '😣', '😐', '🙂', '💪'], humor: ['😞', '😕', '😐', '😊', '🔥'], skval: ['😫', '😕', '😐', '🙂', '🤩'] };
+  const SKALA_TIPS = { stol: 'Mye vondt → helt fin' };
+  const TYPER = [
+    ['fotball', '⚽', 'Fotballtrening'], ['kamp', '🏟️', 'Kamp'], ['teknikk', '🎯', 'Teknikk alene'], ['fart', '⚡', 'Fart / sprint'],
+    ['styrke', '🏋️', 'Styrke'], ['kondis', '🏃', 'Kondisjon'], ['restitusjon', '🧘', 'Restitusjon'],
+  ];
+  const RPE = ['', 'Veldig lett', 'Lett', 'Lett', 'Moderat', 'Litt hardt', 'Hardt', 'Hardt', 'Veldig hardt', 'Ekstremt hardt', 'Maks – alt du har'];
+  const UTF = [
+    ['Triksing', 'Triks så mange ganger du klarer på 3 forsøk. Logg rekorden under Trening → Rekorder.'],
+    ['100 svakfot-pasninger', 'Spill 100 pasninger mot en vegg med svak fot. Bruk innsiden, og se på ballen når du treffer.'],
+    ['Førsteberøring 5 × 20', 'Spill mot vegg, ta imot med én berøring til siden og spill tilbake. 5 runder à 20, bytt fot hver runde.'],
+    ['Kjegle-dribling', 'Sett opp 6 kjegler (eller sko) med 1 m mellomrom. Drible gjennom 10 ganger – bare innsiden, så bare utsiden.'],
+    ['Avslutning 30 skudd', '15 skudd med hver fot fra kanten av sekstenmeteren. Sikt i hjørnene, ikke på keeperen.'],
+    ['Sprintstart 8 × 10 m', '8 eksplosive sprinter på 10 m fra ulike startstillinger. Full pause (ca. 1 min) mellom hver.'],
+    ['Kjernestyrke', '3 runder: 40 sek planke, 30 sek sideplanke hver side, 15 «dead bugs». Sterk kjerne = bedre balanse i duell.'],
+    ['Se en proff', 'Se 10 min av en kamp og følg BARE én spiller i din posisjon. Hvor står hen når laget har ballen? Når laget mister den?'],
+    ['Ballmestring 10 min', 'Sålerulle, «toe taps», V-dra og innside–utside. 30 sek hver, så fort du kan uten å miste kontroll.'],
+    ['Lange pasninger', '20 lange pasninger (25–35 m) til en kompis eller et mål. Treff ballen litt under midten, len deg litt bakover.'],
+    ['Mobilitet 15 min', 'Hofter, lyske, hamstring og ankler. Fotballspillere med god mobilitet får færre skader.'],
+    ['Keepy-up med svak fot', 'Triks bare med svak fot. Slå rekorden din fra forrige gang!'],
+    ['Skanning', 'På trening i dag: se deg over skulderen FØR du får ballen – minst 2 ganger hver gang. Proffene gjør det 6–8 ganger på 10 sek.'],
+    ['Spenst', '3 × 8 knebøyhopp og 3 × 6 utfallshopp hver side. Land mykt og kontrollert.'],
+  ];
+  const OVELSER = {
+    'Førsteberøring': [
+      ['Vegg-touch', 'Lett', 'Spill mot vegg fra 5 m. Ta imot med innsiden og legg ballen ut til siden i én bevegelse. 3 × 2 min.'],
+      ['Luftballer', 'Middels', 'Kast ballen opp og ta den ned med lår, vrist og bryst. Målet er at den skal ligge død på bakken etter 1 berøring.'],
+      ['Åpen kropp', 'Avansert', 'Med en kompis: ta imot med bakerste fot og vend opp i samme berøring. Se deg over skulderen før ballen kommer.'],
+    ],
+    'Pasning': [
+      ['Svakfot-vegg', 'Lett', '100 pasninger med svak fot mot vegg. Låst ankel, standfot peker mot målet.'],
+      ['Én-touch trekant', 'Middels', 'Tre spillere i trekant, bare én berøring. Bytt retning hvert minutt.'],
+      ['Diagonalen', 'Avansert', 'Lange crossballer 30–40 m mot et lite mål (kjegle). Tell treff av 20.'],
+    ],
+    'Avslutning': [
+      ['Hjørnene', 'Lett', 'Sett kjegler i hjørnene innenfor stolpene. 20 skudd med innsidebredside – presisjon før kraft.'],
+      ['Første-gangs avslutning', 'Middels', 'Spill ballen mot vegg/kompis og avslutt direkte på returen. 10 med hver fot.'],
+      ['Under press', 'Avansert', 'Dribl forbi en kjegle i fart og avslutt innen 2 berøringer. Ta tiden: under 4 sek fra start.'],
+    ],
+    'Dribling': [
+      ['Kjegleslalåm', 'Lett', '6 kjegler, 1 m mellomrom. Innsiden, utsiden, sålen. Øk tempoet hver runde.'],
+      ['1 mot 1-finter', 'Middels', 'Øv på stepover, kroppsfinte og Cruyff-vending mot en kjegle. 10 av hver, begge veier.'],
+      ['Boks-dribling', 'Avansert', '5 × 5 m boks. Hold ballen inne i 30 sek mens en kompis prøver å ta den.'],
+    ],
+    'Fart & spenst': [
+      ['Reaksjonsstart', 'Lett', 'Ligg på magen, spring 10 m på signal. 8 repetisjoner, full pause.'],
+      ['Flygende 20', 'Middels', '20 m tilløp, så 20 m maks fart. 5 reps. Ta tiden på mobilen.'],
+      ['Retningsendring', 'Avansert', '5-10-5-testen: sprint 5 m, snu, 10 m, snu, 5 m. Lav kropp i vendingen.'],
+    ],
+    'Styrke': [
+      ['Kroppsvekt-runde', 'Lett', '3 runder: 15 knebøy, 10 utfall per bein, 10 armhevinger, 30 sek planke.'],
+      ['Nordic hamstring', 'Middels', '3 × 5 med en kompis som holder anklene. Senk deg sakte – forebygger strekk bak i låret!'],
+      ['Copenhagen-planke', 'Avansert', 'Sideplanke med øverste bein på en benk. 3 × 20 sek per side. Forebygger lyskeskader.'],
+    ],
+  };
+  const REKORDER = [
+    ['triks', 'Triksing (antall)', 'høy', '⚽'], ['triksSvak', 'Triksing svak fot', 'høy', '🦶'], ['sprint30', '30 m sprint (sek)', 'lav', '⚡'],
+    ['vegg1min', 'Veggpasninger på 1 min', 'høy', '🧱'], ['planke', 'Planke (sek)', 'høy', '🧱'],
+  ];
+  const MALTIDER = [['frokost', 'Frokost', 'Viktigst før skole/trening'], ['lunsj', 'Lunsj', ''], ['mellom', 'Mellommåltid', 'Frukt, yoghurt, brødskive'],
+    ['for', 'Før trening', '1–2 t før'], ['etter', 'Etter trening', 'Innen 1 time'], ['middag', 'Middag', 'Protein + karbo + grønt']];
+  const MAT = [['Egg', 6, '🥚'], ['Glass melk', 8, '🥛'], ['Skyr / kesam', 17, '🥣'], ['Kyllingfilet 150 g', 35, '🍗'], ['Laks 150 g', 30, '🐟'], ['Tunfisk (boks)', 25, '🐟'],
+    ['Brødskive m/ ost', 6, '🥪'], ['Sjokolademelk 0,5 l', 17, '🍫'], ['Kjøttdeig 150 g', 30, '🥩'], ['Bønner/linser 1 dl', 8, '🫘'], ['Yoghurt', 6, '🍶'], ['Proteinbar', 20, '🍫']];
+
+  // ---------- I DAG ----------
+  const sjekk = { kval: 3, energi: 3, stol: 3, humor: 3, skval: 3 };
+  function scales() {
+    document.querySelectorAll('.scale').forEach(el => {
+      const k = el.dataset.k;
+      el.innerHTML = SKALA[k].map((e, i) => `<button type="button" data-v="${i + 1}" class="${sjekk[k] === i + 1 ? 'on' : ''}" aria-label="${i + 1}">${e}</button>`).join('');
+      if (SKALA_TIPS[k]) el.title = SKALA_TIPS[k];
+    });
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.scale button'); if (!b) return;
+    sjekk[b.parentElement.dataset.k] = +b.dataset.v; scales();
+  });
+
+  function renderIdag() {
+    const k = today(), d = peek(k);
+    $('idag-dato').textContent = longDate(k).replace(/^./, c => c.toUpperCase());
+    if (d.sjekk) {
+      Object.assign(sjekk, d.sjekk); $('i-sovn').value = d.sjekk.sovn;
+    } else if (d.sovn) $('i-sovn').value = Math.round(d.sovn.t * 2) / 2;
+    $('v-sovn').textContent = nb($('i-sovn').value, $('i-sovn').value % 1 ? 1 : 0) + ' t';
+    $('sjekk-ok').hidden = !d.sjekk;
+    $('lagre-sjekk').textContent = d.sjekk ? 'Oppdater innsjekk' : 'Lagre innsjekk';
+    scales();
+
+    const sc = score(), hero = document.querySelector('.hero');
+    $('score').textContent = sc == null ? '–' : sc;
+    $('ring-fg').style.strokeDashoffset = 326.7 * (1 - (sc || 0) / 100);
+    const lvl = sc == null ? '' : sc >= 75 ? 'hi' : sc >= 55 ? 'mid' : 'lo';
+    hero.dataset.lvl = lvl;
+    $('anb-tittel').textContent = lvl ? ANB[lvl][0] : `Hei ${D.profil.navn || ''}! Sjekk inn for i dag`;
+    $('anb-tekst').textContent = lvl ? ANB[lvl][1] : 'Svar på 5 raske spørsmål, så sier appen hvor hardt du bør trene i dag.';
+    const r = acwr();
+    if (lvl && r && r > 1.5) $('anb-tekst').textContent += ' ⚠️ Belastningen har økt mye den siste uka – høyere skaderisiko.';
+
+    // utfordring
+    const doy = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 864e5);
+    const u = UTF[doy % UTF.length];
+    $('utf-tittel').textContent = u[0]; $('utf-tekst').textContent = u[1];
+    $('utf-ok').textContent = d.utf ? 'Fullført ✓ Bra jobba!' : 'Marker som fullført';
+    $('utf-ok').classList.toggle('done', !!d.utf);
+
+    // fliser
+    const v = d.vann || 0, p = d.prot || 0;
+    $('t-vann').textContent = `${v} / ${VANN_MAL}`; $('b-vann').style.width = clamp(v / VANN_MAL, 0, 1) * 100 + '%';
+    $('t-prot').textContent = `${p} / ${protMal()} g`; $('b-prot').style.width = clamp(p / protMal(), 0, 1) * 100 + '%';
+    $('t-last').textContent = nb(loadSum(0, 7));
+    $('t-acwr').innerHTML = r == null ? '<span class="muted">Belastningsrisiko vises etter 2 uker</span>' : r > 1.5 ? `<span class="dn">⚠️ ${nb(r, 2)} – høy økning</span>` : r < .8 ? `<span class="muted">${nb(r, 2)} – lavere enn vanlig</span>` : `<span class="up">✓ ${nb(r, 2)} – trygg sone</span>`;
+    const s7 = sovnSnitt(7);
+    $('t-sovn').textContent = s7 ? `${nb(s7, 1)} t` : '–';
+    $('t-sovnmal').textContent = `Mål: ${nb(sovnMal(), 1)} t`;
+    $('streak').textContent = '🔥 ' + streak();
+  }
+  $('i-sovn').addEventListener('input', e => { $('v-sovn').textContent = nb(e.target.value, e.target.value % 1 ? 1 : 0) + ' t'; });
+  $('lagre-sjekk').addEventListener('click', () => {
+    const ny = !peek(today()).sjekk;
+    day().sjekk = { sovn: +$('i-sovn').value, kval: sjekk.kval, energi: sjekk.energi, stol: sjekk.stol, humor: sjekk.humor };
+    save(); renderIdag();
+    toast(ny ? `Innsjekk lagret – klar-score ${score()} ✓` : 'Innsjekk oppdatert ✓');
+    if (ny && streak() > 1 && streak() % 7 === 0) { confetti(); toast(`🔥 ${streak()} dager på rad!`); }
+  });
+  $('utf-ok').addEventListener('click', () => {
+    const d = day(); d.utf = !d.utf; save(); renderIdag();
+    if (d.utf) { confetti(); toast('Utfordring fullført! ⚽'); }
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-vann]'); if (!b) return;
+    const d = day(); d.vann = clamp((d.vann || 0) + +b.dataset.vann, 0, 15); save(); renderIdag(); renderKost();
+  });
+
+  // ---------- TRENING ----------
+  let oktType = 'fotball', ovKat = Object.keys(OVELSER)[0];
+  function renderTrening() {
+    $('okt-type').innerHTML = TYPER.map(t => `<button data-type="${t[0]}" class="${t[0] === oktType ? 'on' : ''}">${t[1]} ${t[2]}</button>`).join('');
+    $('rpe-txt').textContent = RPE[$('i-rpe').value];
+
+    // belastning 14 dager
+    const dager = [...Array(14)].map((_, i) => daysAgo(13 - i));
+    const vals = dager.map(k => D.okter.filter(o => o.dato === k).reduce((s, o) => s + load(o), 0));
+    const max = Math.max(600, ...vals);
+    $('last-chart').innerHTML = dager.map((k, i) => {
+      const v = vals[i], cls = v === 0 ? 'none' : v > 900 ? 'bad' : v > 650 ? 'warn' : '';
+      return `<div class="c"><em>${v ? nb(v) : ''}</em><i class="${cls}" style="height:${Math.max(3, v / max * 100)}%"></i><span>${i === 13 ? 'i dag' : dayName(k)}</span></div>`;
+    }).join('');
+    const r = acwr(), uke = loadSum(0, 7), okter7 = D.okter.filter(o => o.dato >= daysAgo(6)).length;
+    $('last-txt').innerHTML = `Belastning = minutter × hvor hardt (1–10). Siste 7 dager: <b>${nb(uke)}</b> fordelt på ${okter7} økter. `
+      + (r == null ? 'Etter 2 uker med logging ser du om du øker for fort (skaderisiko).'
+        : r > 1.5 ? `<span class="dn">Du har økt mye (${nb(r, 2)}× vanlig uke). Ta det litt roligere noen dager for å unngå skade.</span>`
+          : r < .8 ? `Lavere enn vanlig (${nb(r, 2)}×) – fint for restitusjon, men ikke for lenge.` : `<span class="up">Trygg økning (${nb(r, 2)}× vanlig uke) ✓</span>`);
+
+    // øvelsesbank
+    $('ov-kat').innerHTML = Object.keys(OVELSER).map(k => `<button data-kat="${esc(k)}" class="${k === ovKat ? 'on' : ''}">${esc(k)}</button>`).join('');
+    $('ov-liste').innerHTML = OVELSER[ovKat].map(o => `<details class="ov"><summary>${esc(o[0])} <span class="lvl">${esc(o[1])}</span></summary><p>${esc(o[2])}</p></details>`).join('');
+
+    // rekorder
+    $('rekorder').innerHTML = REKORDER.map(r => {
+      const v = D.rek[r[0]];
+      return `<div class="rek"><span>${r[3]}</span><div class="grow">${esc(r[1])}${v ? `<div class="small muted">${esc(v.dato)}</div>` : ''}</div><b>${v ? nb(v.v, r[2] === 'lav' ? 2 : 0) : '–'}</b><button class="btn tiny" data-rek="${r[0]}">Ny</button></div>`;
+    }).join('');
+
+    // økter
+    const ok = D.okter.slice().sort((a, b) => b.dato.localeCompare(a.dato) || b.id - a.id).slice(0, 15);
+    $('okt-liste').innerHTML = ok.length ? ok.map(o => {
+      const t = TYPER.find(x => x[0] === o.type) || TYPER[0];
+      return `<div class="list-item"><div class="ic">${t[1]}</div><div class="grow"><b>${esc(t[2])}</b> · ${o.min} min · ${o.rpe}/10
+        <p class="small muted">${esc(longDate(o.dato))} · belastning ${nb(load(o))}${o.notat ? ' · ' + esc(o.notat) : ''}</p></div><button class="x" data-del="${o.id}" aria-label="Slett">×</button></div>`;
+    }).join('') : '<p class="muted small">Ingen økter ennå. Logg den første over!</p>';
+  }
+  $('okt-type').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (b) { oktType = b.dataset.type; renderTrening(); } });
+  $('ov-kat').addEventListener('click', e => { const b = e.target.closest('[data-kat]'); if (b) { ovKat = b.dataset.kat; renderTrening(); } });
+  $('i-min').addEventListener('input', e => { $('v-min').textContent = e.target.value + ' min'; });
+  $('i-rpe').addEventListener('input', e => { $('v-rpe').textContent = e.target.value + ' / 10'; $('rpe-txt').textContent = RPE[e.target.value]; });
+  $('lagre-okt').addEventListener('click', () => {
+    const o = { id: Date.now(), dato: today(), type: oktType, min: +$('i-min').value, rpe: +$('i-rpe').value, notat: $('i-notat').value.trim().slice(0, 140) };
+    D.okter.push(o); save(); $('i-notat').value = '';
+    renderTrening(); renderIdag();
+    toast(`Økt lagret ✓ Belastning ${nb(load(o))}`);
+  });
+  $('okt-liste').addEventListener('click', e => {
+    const b = e.target.closest('[data-del]'); if (!b || !confirm('Slette denne økta?')) return;
+    D.okter = D.okter.filter(o => String(o.id) !== b.dataset.del); save(); renderTrening(); renderIdag();
+  });
+  $('rekorder').addEventListener('click', e => {
+    const b = e.target.closest('[data-rek]'); if (!b) return;
+    const r = REKORDER.find(x => x[0] === b.dataset.rek);
+    const inn = prompt(`${r[1]} – nytt resultat:`); if (inn == null) return;
+    const v = parseFloat(inn.replace(',', '.')); if (!isFinite(v) || v <= 0) { toast('Skriv et tall'); return; }
+    const gml = D.rek[r[0]];
+    const bedre = !gml || (r[2] === 'lav' ? v < gml.v : v > gml.v);
+    if (bedre) { D.rek[r[0]] = { v, dato: longDate(today()) }; save(); renderTrening(); confetti(); toast(gml ? `NY REKORD! 🏆 ${nb(v, r[2] === 'lav' ? 2 : 0)}` : 'Rekord lagret ✓'); }
+    else toast(`Rekorden er ${nb(gml.v, r[2] === 'lav' ? 2 : 0)}. Neste gang! 💪`);
+  });
+
+  // ---------- SØVN ----------
+  function timer(legg, opp) {
+    const [a, b] = legg.split(':').map(Number), [c, d] = opp.split(':').map(Number);
+    let m = (c * 60 + d) - (a * 60 + b); if (m <= 0) m += 1440;
+    return m / 60;
+  }
+  function sovnSnitt(n) {
+    const v = [...Array(n)].map((_, i) => { const d = peek(daysAgo(i)); return d.sovn ? d.sovn.t : d.sjekk ? d.sjekk.sovn : null; }).filter(x => x != null);
+    return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+  }
+  const tfmt = h => `${Math.floor(h)} t ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`;
+  function renderSovn() {
+    const s = peek(today()).sovn;
+    if (s) { $('i-legg').value = s.legg; $('i-opp').value = s.opp; sjekk.skval = s.kval; }
+    $('sovn-timer').textContent = tfmt(timer($('i-legg').value, $('i-opp').value));
+    $('lagre-sovn').textContent = s ? 'Oppdater natten' : 'Lagre natten';
+    scales();
+    const dager = [...Array(14)].map((_, i) => daysAgo(13 - i)), mal = sovnMal();
+    const vals = dager.map(k => { const d = peek(k); return d.sovn ? d.sovn.t : d.sjekk ? d.sjekk.sovn : 0; });
+    $('sovn-chart').innerHTML = dager.map((k, i) => {
+      const v = vals[i], cls = !v ? 'none' : v >= mal ? '' : v >= mal - 1 ? 'warn' : 'bad';
+      return `<div class="c"><em>${v ? nb(v, v % 1 ? 1 : 0) : ''}</em><i class="${cls}" style="height:${Math.max(3, v / 12 * 100)}%"></i><span>${i === 13 ? 'i natt' : dayName(k)}</span></div>`;
+    }).join('');
+    const s7 = sovnSnitt(7);
+    $('sovn-txt').innerHTML = s7 == null ? `Mål for din alder: <b>${nb(mal, 1)} timer</b> per natt.`
+      : `Snitt siste 7 dager: <b>${nb(s7, 1)} t</b> (mål ${nb(mal, 1)} t). ` + (s7 >= mal ? '<span class="up">Supert – dette gir raskere restitusjon og bedre reaksjonstid ✓</span>'
+        : `<span class="dn">Du mangler ca. ${nb((mal - s7) * 7, 0)} timer denne uka.</span> Prøv å legge deg 30 min tidligere.`);
+  }
+  ['i-legg', 'i-opp'].forEach(id => $(id).addEventListener('input', () => { $('sovn-timer').textContent = tfmt(timer($('i-legg').value, $('i-opp').value)); }));
+  $('lagre-sovn').addEventListener('click', () => {
+    const t = timer($('i-legg').value, $('i-opp').value);
+    day().sovn = { legg: $('i-legg').value, opp: $('i-opp').value, t: Math.round(t * 100) / 100, kval: sjekk.skval };
+    save(); renderSovn(); renderIdag(); toast(`Søvn lagret: ${tfmt(t)} ✓`);
+  });
+
+  // ---------- KOSTHOLD ----------
+  function renderKost() {
+    const d = peek(today()), m = d.mat || {};
+    $('maltider').innerHTML = MALTIDER.map(x => `<button data-mat="${x[0]}" class="${m[x[0]] ? 'on' : ''}">${m[x[0]] ? '✅' : '⬜'} ${esc(x[1])}${x[2] ? `<small>${esc(x[2])}</small>` : ''}</button>`).join('');
+    $('mat-sum').textContent = `${MALTIDER.filter(x => m[x[0]]).length} / ${MALTIDER.length}`;
+    const p = d.prot || 0, pm = protMal();
+    $('prot-sum').textContent = `${p} / ${pm} g`; $('b-prot2').style.width = clamp(p / pm, 0, 1) * 100 + '%';
+    $('prot-mal').textContent = D.profil.vekt ? `Mål: ${pm} g (1,6 g per kg kroppsvekt). Fordel det på 4–5 måltider.` : 'Mål: 100 g. Legg inn vekten din under Profil for et mer presist mål.';
+    $('mat-knapper').innerHTML = MAT.map((x, i) => `<button data-prot="${i}">${x[2]} ${esc(x[0])} <b>+${x[1]}</b></button>`).join('');
+    const v = d.vann || 0;
+    $('vann-sum').textContent = `${v} glass`;
+    $('glass').innerHTML = [...Array(VANN_MAL)].map((_, i) => `<button data-glass="${i + 1}" class="${i < v ? 'on' : ''}">💧</button>`).join('');
+  }
+  $('maltider').addEventListener('click', e => {
+    const b = e.target.closest('[data-mat]'); if (!b) return;
+    const d = day(); d.mat = d.mat || {}; d.mat[b.dataset.mat] = !d.mat[b.dataset.mat]; save(); renderKost();
+    if (MALTIDER.every(x => d.mat[x[0]])) { confetti(); toast('Alle måltider i dag! 🥗'); }
+  });
+  $('mat-knapper').addEventListener('click', e => {
+    const b = e.target.closest('[data-prot]'); if (!b) return;
+    const f = MAT[+b.dataset.prot], d = day(), før = d.prot || 0;
+    d.prot = før + f[1]; save(); renderKost(); renderIdag();
+    if (før < protMal() && d.prot >= protMal()) { confetti(); toast('Proteinmålet er nådd! 💪'); } else toast(`+${f[1]} g protein`);
+  });
+  $('prot-null').addEventListener('click', () => { if (confirm('Nullstille protein for i dag?')) { day().prot = 0; save(); renderKost(); renderIdag(); } });
+  $('glass').addEventListener('click', e => {
+    const b = e.target.closest('[data-glass]'); if (!b) return;
+    const d = day(), n = +b.dataset.glass; d.vann = d.vann === n ? n - 1 : n; save(); renderKost(); renderIdag();
+    if (d.vann === VANN_MAL) toast('Vannmålet er nådd! 💧');
+  });
+
+  // ---------- PROFIL ----------
+  function renderProfil() {
+    const p = D.profil;
+    $('p-navn').value = p.navn || ''; $('p-aar').value = p.aar || ''; $('p-vekt').value = p.vekt || ''; $('p-pos').value = p.pos || ''; $('p-mal').value = p.mal || '';
+    const a = alder();
+    $('p-info').textContent = `Søvnmål: ${nb(sovnMal(), 1)} t${a != null ? ` (alder ${a})` : ''} · Proteinmål: ${protMal()} g · Vann: ${VANN_MAL} glass`;
+    $('top-sub').textContent = p.mal ? '🎯 ' + p.mal : p.pos ? p.pos : 'Bli den beste versjonen av deg selv';
+  }
+  $('p-lagre').addEventListener('click', () => {
+    const aar = parseInt($('p-aar').value, 10), vekt = parseFloat(String($('p-vekt').value).replace(',', '.'));
+    Object.assign(D.profil, { navn: $('p-navn').value.trim() || 'Mario', aar: aar > 1940 && aar < 2025 ? aar : null, vekt: vekt > 25 && vekt < 200 ? vekt : null, pos: $('p-pos').value, mal: $('p-mal').value.trim().slice(0, 60) });
+    save(); renderAll(); toast('Profil lagret ✓');
+  });
+  $('eksport').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: 'application/json' }));
+    a.download = `mario-fotball-${today()}.json`; a.click();
+  });
+  $('import').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const j = JSON.parse(await f.text()); if (!j.dager || !j.okter) throw 0; D = Object.assign(blank(), j); save(); renderAll(); toast('Kopi hentet ✓'); }
+    catch { toast('Fant ingen gyldig kopi i filen'); }
+  });
+  $('slett').addEventListener('click', () => { if (confirm('Slette ALLE data i appen? Dette kan ikke angres.')) { D = blank(); save(); renderAll(); toast('Alt er slettet'); } });
+
+  // ---------- faner ----------
+  const RENDER = { idag: renderIdag, trening: renderTrening, sovn: renderSovn, kost: renderKost, profil: renderProfil };
+  function show(tab) {
+    document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'v-' + tab; });
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    RENDER[tab](); window.scrollTo(0, 0);
+  }
+  document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (b) show(b.dataset.goto); });
+  function renderAll() { renderProfil(); renderIdag(); renderTrening(); renderSovn(); renderKost(); }
+
+  $('ver').textContent = VER;
+  renderAll();
+  show(new URLSearchParams(location.search).get('tab') || 'idag');
+  // ny dag mens appen står åpen
+  let sist = today();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== sist) { sist = today(); renderAll(); } });
+
+  // ---------- offline + oppdateringer ----------
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      // bare når en eldre versjon av DENNE appen styrer siden (ikke trading-appen)
+      const mine = () => { const c = navigator.serviceWorker.controller; return !!(c && /\/fotball\/sw\.js/.test(c.scriptURL)); };
+      const notify = w => { if (!mine()) { w.postMessage('skip'); return; } $('update').hidden = false; $('update-btn').onclick = () => w.postMessage('skip'); };
+      if (reg.waiting && navigator.serviceWorker.controller) notify(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) notify(w); }); });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
+})();
