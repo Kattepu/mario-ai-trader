@@ -1,6 +1,6 @@
 // Tester for WHOOP-koblingen – kjør med: cd whoop && npm test (bruker falsk WHOOP, ingen ekte nøkler)
 import assert from 'node:assert/strict';
-import { handle, forenkle, lokalDato } from '../src/index.js';
+import { handle, forenkle, lokalDato, lesIcs } from '../src/index.js';
 
 let pass = 0;
 const test = async (n, fn) => { await fn(); pass++; console.log('  ✓ ' + n); };
@@ -111,5 +111,23 @@ await test('Lokal dato håndterer tidssoner', async () => {
   assert.equal(lokalDato('2026-12-15T23:30:00Z', '+01:00'), '2026-12-16');
   assert.equal(lokalDato('2026-12-16T03:00:00Z', '-05:00'), '2026-12-15');
   assert.deepEqual(forenkle({}), { restitusjon: [], sovn: [], strain: [], okter: [] });
+});
+const ICS = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Europe/Oslo:20270412T150000\r\nSUMMARY:Rana - Lyn\r\nLOCATION:Ranahallen\\, Mo i Rana\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20270405T130000Z\r\nSUMMARY:Ranheim - R\r\n ana\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+await test('Terminliste: leser iCalendar (tidssoner, brettede linjer, escaping) og sorterer', async () => {
+  const k = lesIcs(ICS);
+  assert.deepEqual(k.map(x => [x.start, x.tittel]), [['2027-04-05T15:00', 'Ranheim - Rana'], ['2027-04-12T15:00', 'Rana - Lyn']]);
+  assert.equal(k[1].sted, 'Ranahallen, Mo i Rana');
+});
+await test('Terminliste: /kamper henter bare fra fotball.no og cacher', async () => {
+  const e = env(); let n = 0;
+  const f = async u => { n++; assert.match(u, /^https:\/\/www\.fotball\.no\//); return new Response(ICS); };
+  assert.equal((await handle(req('/kamper'), e, { fetch: f })).status, 503);
+  e.FOTBALL_ICS = 'https://evil.example/x.ics';
+  assert.equal((await handle(req('/kamper'), e, { fetch: f })).status, 503);
+  e.FOTBALL_ICS = 'https://www.fotball.no/x.ics';
+  const j = await (await handle(req('/kamper'), e, { fetch: f })).json();
+  assert.equal(j.kamper.length, 2);
+  await handle(req('/kamper'), e, { fetch: f });
+  assert.equal(n, 1);
 });
 console.log(`\n${pass} tester bestått – alt OK`);

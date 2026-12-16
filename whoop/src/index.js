@@ -10,6 +10,7 @@
  *   POST /claim     appen bytter engangskoden mot sin tilgangsnøkkel
  *   POST /data      restitusjon, søvn, strain og økter siste 14 dager
  *   POST /logout    kobler fra WHOOP
+ *   GET  /kamper    lagets terminliste fra fotball.no (offentlig kalender, FOTBALL_ICS)
  */
 const WHOOP = 'https://api.prod.whoop.com';
 const AUTH_URL = WHOOP + '/oauth/oauth2/auth';
@@ -126,6 +127,58 @@ export function forenkle({ recovery = [], sleep = [], cycle = [], workout = [] }
   return { restitusjon: sorter(rest), sovn: sorter(sovn), strain: sorter(strain), okter: sorter(okter) };
 }
 
+// ---------- terminliste fra fotball.no (iCalendar) ----------
+const OSLO = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+const avIcs = v => v.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+// Gjør om DTSTART til lokal norsk tid «YYYY-MM-DDTHH:MM»
+function icsTid(navn, verdi) {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(verdi.trim());
+  if (!m) return null;
+  const [, y, mo, d, h = '00', mi = '00', , z] = m;
+  if (!z) return { start: `${y}-${mo}-${d}T${h}:${mi}`, heldag: !m[4] };
+  const t = OSLO.format(new Date(Date.UTC(+y, mo - 1, +d, +h, +mi))).replace(' ', 'T');
+  return { start: t.slice(0, 16), heldag: false };
+}
+export function lesIcs(tekst) {
+  const linjer = String(tekst).replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  const ut = []; let e = null;
+  for (const l of linjer) {
+    if (l === 'BEGIN:VEVENT') { e = {}; continue; }
+    if (l === 'END:VEVENT') {
+      if (e && e.start && e.tittel) ut.push(e);
+      e = null; continue;
+    }
+    if (!e) continue;
+    const i = l.indexOf(':'); if (i < 0) continue;
+    const [navn] = l.slice(0, i).split(';'), verdi = l.slice(i + 1);
+    if (navn === 'DTSTART') Object.assign(e, icsTid(navn, verdi) || {});
+    else if (navn === 'SUMMARY') e.tittel = avIcs(verdi).slice(0, 120);
+    else if (navn === 'LOCATION') e.sted = avIcs(verdi).slice(0, 120);
+    else if (navn === 'DESCRIPTION') e.info = avIcs(verdi).slice(0, 200);
+  }
+  return ut.sort((a, b) => a.start.localeCompare(b.start));
+}
+const ICS_OK = u => { try { const h = new URL(u).hostname; return /^https?:$/.test(new URL(u).protocol) && (h === 'fotball.no' || h.endsWith('.fotball.no')); } catch { return false; } };
+
+async function kamper(req, env, fetchFn) {
+  const u = env.FOTBALL_ICS;
+  if (!u || !ICS_OK(u)) return json(req, { ok: false, feil: 'Terminliste er ikke satt opp ennå.' }, 503);
+  if (env.DB) { const c = await env.DB.get('kamper:' + u, 'json'); if (c && Date.now() - c.hentet < 3 * 36e5) return json(req, c); }
+  try {
+    const r = await fetchFn(u, { headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': 'MarioFotball/1.0' } });
+    if (!r.ok) throw new Error('fotball.no svarte ' + r.status);
+    const alle = lesIcs(await r.text());
+    if (!alle.length) throw new Error('fant ingen kamper i kalenderen');
+    const data = { ok: true, hentet: Date.now(), kilde: 'fotball.no', kamper: alle.slice(-80) };
+    if (env.DB) await env.DB.put('kamper:' + u, JSON.stringify(data));
+    return json(req, data);
+  } catch (e) {
+    const c = env.DB && await env.DB.get('kamper:' + u, 'json');
+    if (c) return json(req, Object.assign({}, c, { gammel: true }));
+    return json(req, { ok: false, feil: 'Fikk ikke hentet terminlisten: ' + e.message }, 502);
+  }
+}
+
 // ---------- ruter ----------
 export async function handle(req, env, deps = {}) {
   const fetchFn = deps.fetch || fetch;
@@ -136,6 +189,7 @@ export async function handle(req, env, deps = {}) {
   const redirectUri = url.origin + '/callback';
 
   if (req.method === 'GET' && path === '/') return json(req, { ok: true, navn: 'Mario Fotball WHOOP-kobling', konfigurert: klar, redirect_uri: redirectUri });
+  if (req.method === 'GET' && path === '/kamper') return kamper(req, env, fetchFn);
   if (!env.DB) return json(req, { feil: 'Serveren mangler lagring (KV).' }, 500);
 
   if (req.method === 'GET' && path === '/login') {

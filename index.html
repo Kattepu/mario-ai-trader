@@ -53,6 +53,12 @@
       <button id="lagre-sjekk" class="btn primary block">Lagre innsjekk</button>
     </div>
 
+    <div class="card neste" id="neste-kort" hidden>
+      <div class="card-head"><h2>Neste kamper</h2><span class="pill" id="neste-pill">fotball.no</span></div>
+      <div id="neste-liste"></div>
+      <p class="kilde" id="neste-kilde"></p>
+    </div>
+
     <div class="card">
       <div class="card-head"><h2>Dagsplan for heltidsspiller</h2><span class="pill" id="plan-pill"></span></div>
       <div id="dagsplan" class="plan"></div>
@@ -91,6 +97,29 @@
         <p class="muted small" id="rpe-txt"></p></div>
       <input id="i-notat" class="inp" placeholder="Notat (valgfritt) – f.eks. «scoret 2, svak fot bedre»">
       <button id="lagre-okt" class="btn primary block">Lagre økt</button>
+    </div>
+
+    <div class="card kamplogg">
+      <div class="card-head"><h2>Kamplogg</h2><span class="pill gold" id="kl-pill">Sesong</span></div>
+      <div class="kstat" id="kl-stat"></div>
+      <p class="small muted" id="kl-snitt"></p>
+      <details class="klny" id="kl-ny">
+        <summary class="btn primary block">➕ Logg kamp</summary>
+        <div class="grid2">
+          <div><label class="lbl">Dato</label><input id="k-dato" type="date" class="inp"></div>
+          <div><label class="lbl">Motstander</label><input id="k-mot" class="inp" maxlength="40" placeholder="f.eks. Lyn"></div>
+          <div><label class="lbl">Hjemme / borte</label><select id="k-hb" class="inp"><option value="H">Hjemme</option><option value="B">Borte</option></select></div>
+          <div><label class="lbl">Resultat (Rana–mot)</label><input id="k-res" class="inp" maxlength="7" placeholder="2-1"></div>
+          <div><label class="lbl">Minutter spilt</label><input id="k-min" type="number" class="inp" min="0" max="130" inputmode="numeric" placeholder="90"></div>
+          <div><label class="lbl">Karakter (FotMob/Sofa)</label><input id="k-kar" type="number" class="inp" min="1" max="10" step="0.1" inputmode="decimal" placeholder="7.2"></div>
+          <div><label class="lbl">Mål</label><input id="k-mal" type="number" class="inp" min="0" max="10" inputmode="numeric" value="0"></div>
+          <div><label class="lbl">Assist</label><input id="k-ass" type="number" class="inp" min="0" max="10" inputmode="numeric" value="0"></div>
+        </div>
+        <input id="k-notat" class="inp" maxlength="140" placeholder="Hva gikk bra? Hva skal du bli bedre på?">
+        <label class="sjekk"><input type="checkbox" id="k-okt" checked> Legg også til som økt i belastningen</label>
+        <button id="k-lagre" class="btn primary block">Lagre kamp</button>
+      </details>
+      <div id="kl-liste"></div>
     </div>
 
     <div class="card">

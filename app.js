@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f1.8';
+  const VER = 'f1.9';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -32,6 +32,7 @@
     Object.assign(p, { aar: p.aar || 2007, pos: p.pos && p.pos !== 'Ving' ? p.pos : 'Høyre ving', klubb: p.klubb || 'Rana FK', liga: p.liga || 'PostNord-ligaen', fot: p.fot || 'Høyre', kamp: p.kamp || '', v2: true });
     localStorage.setItem(LS, JSON.stringify(D));
   }
+  if (!Array.isArray(D.kamper)) D.kamper = [];
   const day = (k = today()) => (D.dager[k] = D.dager[k] || {});
   const peek = k => D.dager[k] || {};
 
@@ -211,32 +212,42 @@
     4: ['MD-4', 'Ukas tøffeste økt: styrke + høy intensitet. Godt tidspunkt for gjentatte sprinter.'],
   };
   const MDP = { 1: ['Dagen etter kamp (MD+1)', 'Restitusjon: rolig sykkel/jogg 20 min, tøying, mye vann og protein. Har du spilt over 60 min: ingen hard trening.'], 2: ['MD+2', 'Fortsatt restitusjon eller lett teknikk. Kroppen trenger ca. 48–72 t etter en kamp.'] };
+  // alle kampdatoer: terminliste fra fotball.no + dato under Profil + loggede kamper
+  const dagDiff = k => Math.round((new Date(k + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+  const fixKamper = () => (D.fix && D.fix.kamper) || [];
+  function kampDiff() {
+    const datoer = new Set(fixKamper().map(k => k.start.slice(0, 10)));
+    if (D.profil.kamp) datoer.add(D.profil.kamp);
+    D.kamper.forEach(k => datoer.add(k.dato));
+    let neste = null, siste = null;
+    datoer.forEach(d => { const x = dagDiff(d); if (x >= 0 && (neste == null || x < neste)) neste = x; if (x < 0 && (siste == null || x > siste)) siste = x; });
+    return { neste, siste };
+  }
+  const naaMinus3 = () => { const n = new Date(Date.now() - 3 * 36e5); return `${key(n)}T${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; };
+  const nesteFix = () => { const ns = naaMinus3(); return fixKamper().find(k => k.start >= ns); };
+  const motFra = tittel => { const kl = (D.profil.klubb || 'Rana').replace(/\s*(FK|IL|FC|BK)$/i, '').trim().toLowerCase(); const [a = '', b = ''] = String(tittel).split(/\s+[-–]\s+/); const hjemme = a.toLowerCase().includes(kl); return { hb: hjemme ? 'H' : 'B', mot: (hjemme ? b : a).trim() || tittel }; };
   function kampInfo() {
-    const k = D.profil.kamp, t = today();
-    if (k) {
-      const diff = Math.round((new Date(k + 'T12:00') - new Date(t + 'T12:00')) / 864e5);
-      if (diff >= 0 && diff <= 4) return { tittel: MD[diff][0], tekst: MD[diff][1], pill: diff === 0 ? 'I DAG' : `om ${diff} d` };
-      if (diff < 0 && -diff <= 2) return { tittel: MDP[-diff][0], tekst: MDP[-diff][1], pill: 'Restitusjon' };
-      if (diff > 4) return { tittel: `Neste kamp om ${diff} dager`, tekst: 'Bygg form nå: 2–3 harde økter i uka, styrke og sprint. Hold søvnen stabil.', pill: longDate(k).split(' ').slice(1).join(' ') };
-    }
+    const { neste, siste } = kampDiff(), nf = nesteFix();
+    const mot = nf && dagDiff(nf.start.slice(0, 10)) === neste ? ` mot ${motFra(nf.tittel).mot}` : '';
+    if (neste != null && neste <= 1) return { tittel: MD[neste][0] + mot, tekst: MD[neste][1], pill: neste === 0 ? 'I DAG' : 'i morgen' };
+    if (siste != null && -siste <= 2) return { tittel: MDP[-siste][0], tekst: MDP[-siste][1], pill: 'Restitusjon' };
+    if (neste != null && neste <= 4) return { tittel: MD[neste][0] + mot, tekst: MD[neste][1], pill: `om ${neste} d` };
+    if (neste != null) { const d = new Date(); d.setDate(d.getDate() + neste); return { tittel: `Neste kamp om ${neste} dager${mot}`, tekst: 'Bygg form nå: 2–3 harde økter i uka, styrke og sprint. Hold søvnen stabil.', pill: longDate(key(d)).split(' ').slice(1).join(' ') }; }
     const m = new Date().getMonth() + 1;
     if (m >= 11 || m === 1 && new Date().getDate() < 5) return { tittel: 'Lavsesong 🏝️', tekst: 'Sesongen er over. Ta 2–3 uker med lett aktivitet, så bygg styrke og grunnform før oppkjøringen starter i januar. Perfekt tid for å jobbe med svak fot!', pill: 'Nov–des' };
     if (m <= 3) return { tittel: 'Oppkjøring 🏗️', tekst: 'Bygg motoren: kondisjon, styrke og fart. Øk belastningen gradvis (maks ca. 10 % per uke) for å unngå skader før seriestart i april.', pill: 'Jan–mar' };
-    return { tittel: 'Sesong 🏆', tekst: 'Legg inn datoen for neste kamp under Profil, så får du råd for hver dag i kampuka.', pill: 'Apr–okt' };
+    return { tittel: 'Sesong 🏆', tekst: 'Terminlisten hentes fra fotball.no. Du kan også legge inn neste kamp selv under Profil.', pill: 'Apr–okt' };
   }
 
   // ---------- heltidsspiller: dagstype, drivstoff, dagsplan og proff-tips ----------
   const vekt = () => D.profil.vekt || 70;
   function dagType() {
-    const k = D.profil.kamp;
-    if (k) {
-      const diff = Math.round((new Date(k + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
-      if (diff === 0) return 'kamp';
-      if (diff === 1) return 'md1';
-      if (diff === -1) return 'md+1';
-      if (diff === 2) return 'moderat';
-      if (diff === 3 || diff === 4) return 'hard';
-    }
+    const { neste, siste } = kampDiff();
+    if (neste === 0) return 'kamp';
+    if (neste === 1) return 'md1';
+    if (siste === -1) return 'md+1';
+    if (neste === 2) return 'moderat';
+    if (neste === 3 || neste === 4) return 'hard';
     const m = new Date().getMonth() + 1;
     if (m >= 11 || (m === 1 && new Date().getDate() < 5)) return 'lav';
     return 'trening';
@@ -309,7 +320,28 @@
     $('proff-tekst').textContent = sf(t[0]); $('proff-kilde').textContent = 'Kilde: ' + t[1];
   }
 
+  function renderNeste() {
+    const ns = naaMinus3(), kom = fixKamper().filter(k => k.start >= ns).slice(0, 3);
+    $('neste-kort').hidden = !kom.length;
+    if (!kom.length) return;
+    const d0 = dagDiff(kom[0].start.slice(0, 10));
+    $('neste-pill').textContent = d0 === 0 ? 'I DAG' : d0 === 1 ? 'i morgen' : `om ${d0} dager`;
+    $('neste-liste').innerHTML = kom.map(k => { const m = motFra(k.tittel), tid = k.heldag ? '' : ' kl. ' + k.start.slice(11, 16);
+      return `<div class="list-item"><div class="ic">${m.hb === 'H' ? '🏠' : '✈️'}</div><div class="grow"><b>${esc(k.tittel)}</b>
+        <p class="small muted">${esc(longDate(k.start.slice(0, 10)))}${tid}${k.sted ? ' · ' + esc(k.sted) : ''}</p></div></div>`; }).join('');
+    $('neste-kilde').textContent = 'Terminliste fra fotball.no' + (D.fix && D.fix.hentet ? ' · oppdatert ' + new Date(D.fix.hentet).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+  }
+  async function fotballHent() {
+    if (!WH.url) return;
+    if (D.fix && Date.now() - (D.fix.sjekket || 0) < 3 * 36e5) return;
+    try {
+      const j = await (await fetch(WH.url + '/kamper', { cache: 'no-store' })).json();
+      if (j && j.ok && Array.isArray(j.kamper)) { D.fix = { kamper: j.kamper, hentet: j.hentet, sjekket: Date.now() }; save(); renderIdag(); renderKost(); }
+    } catch { /* offline – bruker lagret terminliste */ }
+  }
+
   function renderIdag() {
+    renderNeste();
     renderDagsplan(); renderProff();
     const k = today(), d = peek(k);
     $('idag-dato').textContent = longDate(k).replace(/^./, c => c.toUpperCase());
@@ -383,6 +415,7 @@
   const ovAlle = () => ving() ? Object.assign({}, OVELSER_VING, OVELSER) : OVELSER;
   let oktType = 'fotball', ovKat = null;
   function renderTrening() {
+    renderKamplogg();
     $('okt-type').innerHTML = TYPER.map(t => `<button data-type="${t[0]}" class="${t[0] === oktType ? 'on' : ''}">${t[1]} ${t[2]}</button>`).join('');
     $('rpe-txt').textContent = RPE[$('i-rpe').value];
 
@@ -429,6 +462,53 @@
         <p class="small muted">${esc(longDate(o.dato))} · belastning ${nb(load(o))}${o.notat ? ' · ' + esc(o.notat) : ''}</p></div><button class="x" data-del="${o.id}" aria-label="Slett">×</button></div>`;
     }).join('') : '<p class="muted small">Ingen økter ennå. Logg den første over!</p>';
   }
+  // ---------- KAMPLOGG ----------
+  const karKl = k => !k ? 'k0' : k >= 8 ? 'k8' : k >= 7 ? 'k7' : k >= 6 ? 'k6' : 'k5';
+  const resKl = r => { const m = /^(\d+)\s*[-–]\s*(\d+)$/.exec(r || ''); return !m ? '' : +m[1] > +m[2] ? 'v' : +m[1] < +m[2] ? 't' : 'u'; };
+  function sesongKamper() { const y = new Date().getMonth() < 2 ? new Date().getFullYear() - 1 : new Date().getFullYear(); return D.kamper.filter(k => k.dato.slice(0, 4) === String(y)); }
+  function renderKamplogg() {
+    let ks = sesongKamper(), lbl = 'Sesong ' + (ks[0] ? ks[0].dato.slice(0, 4) : new Date().getFullYear());
+    if (!ks.length && D.kamper.length) { ks = D.kamper; lbl = 'Alle kamper'; }
+    const sum = f => ks.reduce((a, k) => a + (+k[f] || 0), 0), min = sum('min'), mal = sum('mal'), ass = sum('ass');
+    const kar = ks.filter(k => k.kar), snitt = kar.length ? kar.reduce((a, k) => a + k.kar, 0) / kar.length : null;
+    $('kl-pill').textContent = lbl;
+    $('kl-stat').innerHTML = [['Kamper', ks.length], ['Min', nb(min)], ['Mål', mal], ['Assist', ass], ['Snitt', snitt ? nb(snitt, 1) : '–']].map(x => `<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+    const p90 = min >= 90 ? (mal + ass) / min * 90 : null;
+    $('kl-snitt').innerHTML = ks.length ? (p90 == null ? 'Målpoeng per 90 min vises når du har spilt minst 90 minutter.' : `Målpoeng (mål + assist) per 90 min: <b>${nb(p90, 2)}</b>${p90 >= .5 ? ' – veldig bra for en ving 🔥' : p90 >= .3 ? ' – godt nivå' : ' – mål: 0,3+ per 90'}.`) : 'Logg kampene dine etter hver kamp – karakteren finner du i FotMob eller SofaScore.';
+    const liste = D.kamper.slice().sort((a, b) => b.dato.localeCompare(a.dato) || b.id - a.id).slice(0, 20);
+    $('kl-liste').innerHTML = liste.map(k => `<div class="list-item"><div class="kar ${karKl(k.kar)}">${k.kar ? nb(k.kar, 1) : '–'}</div><div class="grow"><b>${k.hb === 'B' ? '✈️ ' : '🏠 '}${esc(k.mot || 'Kamp')}</b>${k.res ? ` · <span class="res ${resKl(k.res)}">${esc(k.res)}</span>` : ''}
+      <p class="small muted">${esc(longDate(k.dato))} · ${k.min} min${k.mal ? ` · ⚽ ${k.mal}` : ''}${k.ass ? ` · 🅰️ ${k.ass}` : ''}${k.notat ? ' · ' + esc(k.notat) : ''}</p></div><button class="x" data-kdel="${k.id}" aria-label="Slett">×</button></div>`).join('');
+  }
+  function fyllKampSkjema() {
+    if ($('k-dato').value) return;
+    $('k-dato').value = today();
+    const f = fixKamper().filter(k => k.start.slice(0, 10) <= today()).pop();
+    if (f && dagDiff(f.start.slice(0, 10)) >= -3) { const m = motFra(f.tittel); $('k-dato').value = f.start.slice(0, 10); $('k-mot').value = m.mot; $('k-hb').value = m.hb; }
+  }
+  $('kl-ny').addEventListener('toggle', () => { if ($('kl-ny').open) fyllKampSkjema(); });
+  $('k-lagre').addEventListener('click', () => {
+    const tall = (id, maks) => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? clamp(v, 0, maks) : 0; };
+    const dato = $('k-dato').value || today();
+    if (dato > today()) { toast('Kampen kan ikke være i framtiden'); return; }
+    const k = { id: Date.now(), dato, mot: $('k-mot').value.trim().slice(0, 40), hb: $('k-hb').value === 'B' ? 'B' : 'H',
+      res: $('k-res').value.trim().replace(/\s/g, '').replace('–', '-').slice(0, 7), min: Math.round(tall('k-min', 130)),
+      kar: Math.round(tall('k-kar', 10) * 10) / 10 || null, mal: Math.round(tall('k-mal', 10)), ass: Math.round(tall('k-ass', 10)), notat: $('k-notat').value.trim().slice(0, 140) };
+    if (k.kar != null && k.kar < 1) k.kar = null;
+    D.kamper.push(k);
+    if ($('k-okt').checked && k.min > 0) D.okter.push({ id: k.id + 1, dato, type: 'kamp', min: k.min, rpe: 8, notat: `Kamp${k.mot ? ' mot ' + k.mot : ''}`, kampId: k.id });
+    save();
+    ['k-dato', 'k-mot', 'k-res', 'k-min', 'k-kar', 'k-notat'].forEach(id => { $(id).value = ''; }); $('k-mal').value = 0; $('k-ass').value = 0; $('kl-ny').open = false;
+    renderTrening(); renderIdag(); renderKost();
+    if (k.mal || k.ass) confetti();
+    toast(k.mal ? `⚽ ${k.mal} mål! Kamp lagret ✓` : k.ass ? `🅰️ Assist! Kamp lagret ✓` : 'Kamp lagret ✓');
+  });
+  $('kl-liste').addEventListener('click', e => {
+    const b = e.target.closest('[data-kdel]'); if (!b || !confirm('Slette denne kampen?')) return;
+    D.kamper = D.kamper.filter(k => String(k.id) !== b.dataset.kdel);
+    D.okter = D.okter.filter(o => String(o.kampId) !== b.dataset.kdel);
+    save(); renderTrening(); renderIdag(); renderKost();
+  });
+
   const SPORT = { soccer: 'Fotball', running: 'Løping', 'weightlifting': 'Styrke', 'functional-fitness': 'Funksjonell trening', cycling: 'Sykling', yoga: 'Yoga', walking: 'Gåtur', hiit: 'HIIT', stretching: 'Tøying', activity: 'Aktivitet' };
   const sportNavn = s => SPORT[String(s).toLowerCase()] || String(s).replace(/^./, c => c.toUpperCase());
   const typeFra = s => /soccer|football|fotball/i.test(s) ? 'fotball' : /run|løp|cycl|swim|row/i.test(s) ? 'kondis' : /weight|strength|functional|power|crossfit/i.test(s) ? 'styrke' : /yoga|stretch|walk|recovery|meditat/i.test(s) ? 'restitusjon' : /hiit|sprint/i.test(s) ? 'fart' : 'fotball';
@@ -655,7 +735,7 @@
   {
     const q = new URLSearchParams(location.search), k = q.get('whoop');
     if (k) { history.replaceState(null, '', location.pathname); show('profil'); whoopClaim(k); }
-    whoopConfig().then(() => { if (D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 20 * 60000) whoopHent(false); });
+    whoopConfig().then(() => { fotballHent(); if (D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 20 * 60000) whoopHent(false); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 20 * 60000) whoopHent(false); });
   }
 
