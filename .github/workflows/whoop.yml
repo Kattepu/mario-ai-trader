@@ -6,6 +6,7 @@
 #   CLOUDFLARE_API_TOKEN  – påkrevd
 #   WHOOP_CLIENT_ID       – fra developer-dashboard.whoop.com (kan legges inn senere)
 #   WHOOP_CLIENT_SECRET   – fra developer-dashboard.whoop.com (kan legges inn senere)
+#   ANTHROPIC_API_KEY     – fra console.anthropic.com, for Coach i appen (kan legges inn senere)
 name: WHOOP-kobling
 
 on:
@@ -30,6 +31,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WHOOP_CLIENT_ID: ${{ secrets.WHOOP_CLIENT_ID }}
       WHOOP_CLIENT_SECRET: ${{ secrets.WHOOP_CLIENT_SECRET }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
       - name: Sjekk secrets
         run: |
@@ -69,6 +71,14 @@ jobs:
             printf '%s' "$WHOOP_CLIENT_SECRET" | npx wrangler secret put WHOOP_CLIENT_SECRET
           else
             echo "Hopper over – WHOOP-nøklene er ikke lagt inn ennå."
+          fi
+      - name: Lagre Claude-nøkkelen (Coach) som Cloudflare-secret
+        working-directory: whoop
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
+          else
+            echo "Hopper over – ANTHROPIC_API_KEY er ikke lagt inn ennå (Coach er av)."
           fi
       - name: Sjekk at serveren svarer
         run: |

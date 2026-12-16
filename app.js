@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f3.3';
+  const VER = 'f3.4';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -1061,7 +1061,105 @@
   $('slett').addEventListener('click', () => { if (confirm('Slette ALLE data i appen? Dette kan ikke angres.')) { D = blank(); save(); renderAll(); toast('Alt er slettet'); } });
 
   // ---------- faner ----------
-  const RENDER = { idag: renderIdag, trening: renderTrening, kamper: renderKamper, sovn: renderSovn, kost: renderKost, profil: renderProfil };
+  // ---------- COACH: AI-trener (Claude) via serveren – nøkkelen ligger bare der ----------
+  // Et kort sammendrag av dataene i appen som Coach får se. Sendes bare når noe har endret seg.
+  function coachData() {
+    const L = [], p = D.profil, w = WD(), f1 = x => x == null ? '–' : nb(x, 1), d0 = today();
+    L.push(`I dag: ${longDate(d0)} (${d0}). Dagstype: ${DAG[dagType()][0]}. ${kampInfo().tittel}.`);
+    L.push(`Profil: ${p.navn || 'Mario'}, født ${p.fodt || '2007-12-13'}, ${p.pos || 'høyreving'}, ${p.klubb || 'Rana FK'}, ${p.fot || 'Høyre'} fot, vekt ${vekt()} kg${w.kropp && w.kropp.hoyde ? `, høyde ${nb(w.kropp.hoyde * 100)} cm` : ''}${w.kropp && w.kropp.makspuls ? `, makspuls ${w.kropp.makspuls}` : ''}. Søvnmål ${nb(sovnMal(), 1)} t.`);
+    const rest = (w.restitusjon || []).slice(0, 14), sovn = w.sovn || [], strain = w.strain || [];
+    if (rest.length || sovn.length) {
+      L.push('\nWHOOP siste 14 dager (dato: restitusjon, HRV, hvilepuls | søvn timer, ytelse, leggetid–opp | dagsstrain):');
+      const datoer = [...new Set([...rest, ...sovn.slice(0, 14)].map(x => x.dato))].sort().reverse().slice(0, 14);
+      datoer.forEach(k => { const r = rest.find(x => x.dato === k), sv = sovn.find(x => x.dato === k), st = strain.find(x => x.dato === k);
+        L.push(`${k}: ${r ? `${r.score}% · HRV ${r.hrv} · HP ${r.hvilepuls}` : '–'} | ${sv ? `${f1(sv.timer)} t · ${sv.ytelse}% · ${hm(sv.start)}–${hm(sv.slutt)}` : '–'} | ${st ? f1(st.strain) : '–'}`); });
+    } else L.push('\nWHOOP: ikke koblet til eller ingen data.');
+    const okter = (w.okter || []).slice(0, 14);
+    if (okter.length) { L.push('\nWHOOP-økter siste 14 (dato kl: sport, min, strain, snitt/makspuls, kcal, km, minutter i pulssone 1–5):');
+      okter.forEach(o => L.push(`${o.dato} ${hm(o.start)}: ${o.sport}, ${o.min} min, strain ${f1(o.strain)}, ${o.snittpuls}/${o.makspuls} bpm, ${nb((o.kj || 0) / 4.184)} kcal${o.meter ? `, ${nb(o.meter / 1000, 1)} km` : ''}${o.soner ? `, soner ${o.soner.slice(1).join('/')}` : ''}`)); }
+    const ks = sesongKamper().slice().sort((a, b) => a.dato.localeCompare(b.dato)), y = String(sesongAar());
+    if (ks.length) {
+      L.push(`\nKamplogg sesong ${y} (${ks.length} kamper). Format: dato, kamp-ID, H/B mot motstander, resultat (Rana–mot), turnering: rolle, minutter, mål, assist, kort, karakter | WHOOP kampdag:`);
+      ks.forEach(k => { const o = (w.okter || []).filter(x => x.dato === k.dato).sort((a, b) => b.min - a.min)[0];
+        L.push(`${k.dato}, ${k.fiksKamp || 'egen'}, ${k.hb} ${k.mot || '?'}, ${k.res || '?'}, ${KONK[konk(k)]}: ${k.start ? 'start' : k.inn != null ? `inn ${k.inn}'` : '–'}, ${k.min} min, ${k.mal || 0} mål, ${k.ass || 0} ass${k.gule ? `, ${k.gule} gult` : ''}${k.rode ? ', rødt' : ''}${k.kar ? `, kar ${nb(k.kar, 1)}` : ''}${o ? ` | ${o.sport} strain ${f1(o.strain)}, ${o.snittpuls}/${o.makspuls} bpm${o.meter ? `, ${nb(o.meter / 1000, 1)} km` : ''}` : ''}`); });
+      const a = (D.assist || {})[y]; if (a) L.push(`Assist oppgitt av Mario for hele sesongen: ${Object.entries(a).map(([g, n]) => `${KONK[g]} ${n}`).join(', ')} (fotball.no registrerer ikke assist).`);
+    }
+    if (p.fiksId) L.push(`Marios spiller-ID på fotball.no: ${p.fiksId}${p.fiksNavn ? ` (${p.fiksNavn})` : ''}.`);
+    const kom = fixKamper().filter(k => k.start >= naaMinus3()).slice(0, 5);
+    if (kom.length) L.push('\nKommende kamper: ' + kom.map(k => `${k.start.slice(0, 10)} ${k.tittel}`).join('; '));
+    const plan = xpsOkter().filter(e => e.start.slice(0, 10) >= d0).slice(0, 10);
+    if (plan.length) L.push('Treningsplan (XPS): ' + plan.map(e => `${e.start.slice(0, 16).replace('T', ' ')} ${e.tittel}`).join('; '));
+    const eg = (D.okter || []).filter(o => !o.whoopId && dagDiff(o.dato) >= -14).slice(-10);
+    if (eg.length) L.push('Andre økter i appen siste 14 dager: ' + eg.map(o => `${o.dato} ${o.type} ${o.min} min RPE ${o.rpe}`).join('; '));
+    const d = peek(d0), [ka, kb] = karboMal(), mat = d.mat || {};
+    L.push(`\nI dag – mat: protein ${d.prot || 0}/${protMal()} g, karbo ${d.karbo || 0}/${ka}–${kb} g, kalorier ${d.kcal || 0}/${kcalMal()} kcal, vann ${d.vann || 0}/${VANN_MAL} glass. Måltider: ${MALTIDER.map(x => `${x[1]} ${mat[x[0]] ? '✓' : '–'}`).join(', ')}.`);
+    if ((d.spist || []).length) L.push('Spist i dag: ' + d.spist.map(x => x[0]).join(', ') + '.');
+    const tl = TILSKUDD.filter(t => D.tilsk[t[0]]); if (tl.length) L.push('Tilskudd han bruker: ' + tl.map(t => t[2] + ((d.tilsk || {})[t[0]] ? ' (tatt i dag)' : '')).join(', ') + '.');
+    const sj = d.sjekk; if (sj) L.push(`Innsjekk i dag (1–5): søvnkvalitet ${sj.kval}, energi ${sj.energi}, kropp ${sj.stol} (5 = ingen stølhet, 1 = vondt), humør ${sj.humor}.`);
+    return L.join('\n').slice(0, 38000);
+  }
+  const CO_FORSLAG = ['Analyser siste kamp', 'Hvordan har formen min vært denne sesongen?', 'Bør jeg trene hardt i dag?', 'Hva bør jeg spise i dag?', 'Hvordan får jeg mer spilletid?', 'Hvordan sover jeg?'];
+  // enkel og trygg visning av svaret: escape alt, så **fet**, punktlister og avsnitt
+  function coachHtml(t) {
+    const inl = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+    const pkt = /^\s*([-*•]|\d+[.)])\s+/;
+    return t.split(/\n{2,}/).map(blokk => {
+      // del blokken i vanlige linjer og punktlister
+      let html = '', tekst = [], liste = [];
+      const tom = () => { if (tekst.length) html += '<p>' + tekst.map(inl).join('<br>') + '</p>'; if (liste.length) html += '<ul>' + liste.map(l => `<li>${inl(l)}</li>`).join('') + '</ul>'; tekst = []; liste = []; };
+      blokk.split('\n').map(l => l.replace(/^#{1,6}\s+/, '')).forEach(l => {
+        if (pkt.test(l)) { if (tekst.length) { const t2 = liste; liste = []; tom(); liste = t2; } liste.push(l.replace(pkt, '')); }
+        else { if (liste.length) tom(); tekst.push(l); }
+      });
+      tom(); return html;
+    }).join('');
+  }
+  const CO = { busy: false };
+  function renderCoach() {
+    D.coach = D.coach || { logg: [] };
+    const sid = D.whoop && D.whoop.sid, klar = WH.coach && sid;
+    const opp = $('co-oppsett');
+    opp.hidden = !!klar;
+    opp.innerHTML = !sid ? 'Coach bruker WHOOP-innloggingen din som nøkkel, så bare du kan bruke den. <b>Koble til WHOOP under Profil</b> først.'
+      : WH.coach === false ? '⚙️ <b>Coach er ikke slått på ennå.</b> API-nøkkelen fra Claude-kontoen din må legges inn på GitHub (secret <code>ANTHROPIC_API_KEY</code>). Når den er lagt inn, slås Coach på automatisk.'
+      : 'Sjekker om Coach er klar…';
+    $('co-pill').textContent = klar ? 'Klar' : 'Ikke klar'; $('co-pill').className = 'pill' + (klar ? '' : ' gold');
+    const logg = D.coach.logg;
+    $('co-logg').innerHTML = logg.map(m => `<div class="co-b ${m.r}${m.feil ? ' feil' : ''}">${m.r === 'coach' ? coachHtml(m.t) : esc(m.t).replace(/\n/g, '<br>')}${m.kamper && m.kamper.length ? `<small>🏟️ Så på ${m.kamper.length} ${m.kamper.length === 1 ? 'kamprapport' : 'kamprapporter'} fra fotball.no</small>` : ''}</div>`).join('')
+      + (CO.busy ? '<div class="co-b coach"><span class="co-tenker">Coach tenker <i></i><i></i><i></i></span></div>' : '');
+    $('co-forslag').hidden = logg.length > 0 || !klar;
+    $('co-forslag').innerHTML = CO_FORSLAG.map(f => `<button type="button" data-co="${esc(f)}">${esc(f)}</button>`).join('');
+    $('co-send').disabled = CO.busy || !klar; $('co-inn').disabled = !klar;
+    $('co-igjen').textContent = D.coach.igjen != null && D.coach.igjenDato === today() ? `${D.coach.igjen} spørsmål igjen i dag` : '';
+    $('co-ny').hidden = !logg.length;
+  }
+  async function coachSend(tekst) {
+    tekst = String(tekst || '').trim(); if (!tekst || CO.busy) return;
+    if (!WH.url) await whoopConfig();
+    const sid = D.whoop && D.whoop.sid; if (!sid || !WH.coach) { renderCoach(); return; }
+    D.coach.logg.push({ r: 'du', t: tekst, tid: Date.now() }); CO.busy = true; save(); renderCoach(); coachRull();
+    try {
+      const j = await whoopKall('/coach', { melding: tekst, data: coachData(), fiksId: D.profil.fiksId || null }, sid);
+      D.coach.logg.push({ r: 'coach', t: j.svar, kamper: j.kamper, tid: Date.now() });
+      D.coach.igjen = j.igjen; D.coach.igjenDato = today();
+    } catch (e) {
+      D.coach.logg.push({ r: 'coach', feil: true, t: '⚠️ ' + (e.message === 'Failed to fetch' ? 'Fikk ikke kontakt. Sjekk nettet og prøv igjen.' : e.message), tid: Date.now() });
+    } finally {
+      D.coach.logg = D.coach.logg.slice(-60); CO.busy = false; save(); renderCoach(); coachRull();
+    }
+  }
+  const coachRull = () => { const l = $('co-logg').lastElementChild; if (l && !$('v-coach').hidden) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('co-form').addEventListener('submit', e => { e.preventDefault(); const v = $('co-inn').value; $('co-inn').value = ''; $('co-inn').style.height = ''; coachSend(v); });
+  $('co-inn').addEventListener('input', () => { const t = $('co-inn'); t.style.height = ''; t.style.height = Math.min(140, t.scrollHeight) + 'px'; });
+  $('co-inn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); $('co-form').requestSubmit(); } });
+  $('co-forslag').addEventListener('click', e => { const b = e.target.closest('[data-co]'); if (b) coachSend(b.dataset.co); });
+  $('co-ny').addEventListener('click', async () => {
+    if (!confirm('Starte en ny samtale? Coach glemmer det dere har snakket om (dataene dine i appen blir liggende).')) return;
+    D.coach.logg = []; save(); renderCoach();
+    try { await whoopKall('/coach', { nullstill: true }, D.whoop && D.whoop.sid); } catch { /* ny samtale starter uansett ved neste spørsmål */ }
+  });
+
+  const RENDER = { idag: renderIdag, trening: renderTrening, kamper: renderKamper, coach: renderCoach, sovn: renderSovn, kost: renderKost, profil: renderProfil };
   function show(tab) {
     document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'v-' + tab; });
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -1087,7 +1185,8 @@
   const WH = { url: '', konfigurert: null, busy: false };
   async function whoopConfig() {
     try { const c = await (await fetch('whoop-config.json?t=' + Date.now(), { cache: 'no-store' })).json(); WH.url = (c && c.url || '').replace(/\/$/, ''); } catch { /* offline */ }
-    if (WH.url) { try { WH.konfigurert = !!(await (await fetch(WH.url + '/', { cache: 'no-store' })).json()).konfigurert; } catch { WH.konfigurert = null; } }
+    if (WH.url) { try { const st = await (await fetch(WH.url + '/', { cache: 'no-store' })).json(); WH.konfigurert = !!st.konfigurert; WH.coach = !!st.coach; } catch { WH.konfigurert = null; } }
+    if (!$('v-coach').hidden) renderCoach();
     renderWhoop();
   }
   async function whoopKall(path, body, sid) {

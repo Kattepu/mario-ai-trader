@@ -45,6 +45,8 @@ a.b{display:block;margin-top:16px;padding:14px;border-radius:14px;background:#22
 <body><div class="k">${html}</div></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
+import { coach } from './coach.js';
+
 // ---------- WHOOP-kall ----------
 async function tokenKall(env, params, fetchFn) {
   const r = await fetchFn(TOKEN_URL, {
@@ -374,6 +376,13 @@ async function hentFotball(env, nokkel, url, maxAlder, lag, fetchFn) {
   }
 }
 
+const lagkamper = (env, fetchFn) => {
+  const lagId = String(env.FOTBALL_LAG || ''); if (!/^\d{3,9}$/.test(lagId)) return { ok: false, feil: 'Laget er ikke satt opp.' };
+  return hentFotball(env, 'lagkamper:v2:' + lagId, `${FB}/fotballdata/lag/kamper/?fiksId=${lagId}`, () => 3 * 36e5, h => ({ lagId, kamper: lesLagkamper(h) }), fetchFn);
+};
+// ferdigspilte kamper kan bli rettet i etterkant: cache 6 timer, ellers 30 min
+const kamprapport = (env, id, fetchFn) => hentFotball(env, 'rapport:v3:' + id, `${FB}/fotballdata/kamp/?fiksId=${id}`, c => c.res ? 6 * 36e5 : 30 * 6e4, h => Object.assign({ id }, lesKamprapport(h)), fetchFn);
+
 // ---------- ruter ----------
 export async function handle(req, env, deps = {}) {
   const fetchFn = deps.fetch || fetch;
@@ -383,12 +392,11 @@ export async function handle(req, env, deps = {}) {
   const appUrl = env.APP_URL || 'https://kattepu.github.io/mario-ai-trader/';
   const redirectUri = url.origin + '/callback';
 
-  if (req.method === 'GET' && path === '/') return json(req, { ok: true, navn: 'Mario Fotball WHOOP-kobling', konfigurert: klar, redirect_uri: redirectUri });
+  if (req.method === 'GET' && path === '/') return json(req, { ok: true, navn: 'Mario Fotball WHOOP-kobling', konfigurert: klar, coach: !!env.ANTHROPIC_API_KEY, redirect_uri: redirectUri });
   if (req.method === 'GET' && path === '/kamper') return kamper(req, env, fetchFn);
   if (req.method === 'GET' && path === '/lagkamper') {
-    const lagId = String(env.FOTBALL_LAG || ''); if (!/^\d{3,9}$/.test(lagId)) return json(req, { ok: false, feil: 'Laget er ikke satt opp.' }, 503);
-    const d = await hentFotball(env, 'lagkamper:v2:' + lagId, `${FB}/fotballdata/lag/kamper/?fiksId=${lagId}`, () => 3 * 36e5, h => ({ lagId, kamper: lesLagkamper(h) }), fetchFn);
-    return json(req, d, d.ok ? 200 : 502);
+    const d = await lagkamper(env, fetchFn);
+    return json(req, d, d.ok ? 200 : d.feil === 'Laget er ikke satt opp.' ? 503 : 502);
   }
   if (req.method === 'GET' && path === '/spiller') {
     const id = url.searchParams.get('id') || ''; if (!/^\d{3,10}$/.test(id)) return json(req, { ok: false, feil: 'Ugyldig spiller.' }, 400);
@@ -397,8 +405,7 @@ export async function handle(req, env, deps = {}) {
   }
   if (req.method === 'GET' && path === '/kamprapport') {
     const id = url.searchParams.get('id') || ''; if (!/^\d{5,10}$/.test(id)) return json(req, { ok: false, feil: 'Ugyldig kamp.' }, 400);
-    // ferdigspilte kamper kan bli rettet i etterkant: cache 6 timer, ellers 30 min
-    const d = await hentFotball(env, 'rapport:v3:' + id, `${FB}/fotballdata/kamp/?fiksId=${id}`, c => c.res ? 6 * 36e5 : 30 * 6e4, h => Object.assign({ id }, lesKamprapport(h)), fetchFn);
+    const d = await kamprapport(env, id, fetchFn);
     const pid = url.searchParams.get('spiller');
     if (d.ok && pid && /^\d{3,10}$/.test(pid)) d.meg = spillerStat(d, pid);
     return json(req, d, d.ok ? 200 : 502);
@@ -462,6 +469,10 @@ export async function handle(req, env, deps = {}) {
       if (e.code === 401) { await env.DB.put('sess:' + sid, JSON.stringify(Object.assign({}, s, { exp: 0 }))); return json(req, { feil: 'Prøv igjen – tilgangen ble fornyet.' }, 503); }
       return json(req, { feil: 'Fikk ikke hentet data fra WHOOP: ' + e.message }, 502);
     }
+  }
+
+  if (req.method === 'POST' && path === '/coach') {
+    return coach(body, env, sid, { kampliste: () => lagkamper(env, fetchFn), kamprapport: id => kamprapport(env, id, fetchFn), spillerStat, klient: deps.claude }, (d, st) => json(req, d, st));
   }
 
   if (path === '/logout') {

@@ -286,6 +286,22 @@
   </section>
 
   <!-- ============ PROFIL ============ -->
+  <!-- ============ COACH ============ -->
+  <section id="v-coach" class="view" hidden>
+    <div class="card coach-kort">
+      <div class="card-head"><h2>🤖 Coach</h2><span class="pill" id="co-pill">AI-trener</span></div>
+      <p class="small muted" id="co-intro">Spør om trening, kampene dine, søvn, restitusjon og kosthold. Coach ser dataene i appen (WHOOP, kamplogg, mat og plan) og kan gå inn i kamprapportene fra fotball.no.</p>
+      <div id="co-oppsett" class="warn-box small" hidden></div>
+      <div id="co-logg" class="co-logg" aria-live="polite"></div>
+      <div id="co-forslag" class="co-forslag"></div>
+      <form id="co-form" class="co-form" autocomplete="off">
+        <textarea id="co-inn" rows="1" maxlength="2000" placeholder="Spør Coach…" aria-label="Spørsmål til Coach"></textarea>
+        <button class="btn primary" id="co-send" aria-label="Send">➤</button>
+      </form>
+      <div class="co-bunn small muted"><span id="co-igjen"></span><button type="button" class="btn tiny ghost" id="co-ny">🧹 Ny samtale</button></div>
+    </div>
+  </section>
+
   <section id="v-profil" class="view" hidden>
     <div class="card spiller">
       <div class="sp-top">
@@ -358,6 +374,7 @@
   <button data-tab="idag" class="on"><span>🏠</span>I dag</button>
   <button data-tab="trening"><span>⚽</span>Trening</button>
   <button data-tab="kamper"><span>🏟️</span>Kamper</button>
+  <button data-tab="coach"><span>🤖</span>Coach</button>
   <button data-tab="sovn"><span>😴</span>Søvn</button>
   <button data-tab="kost"><span>🥗</span>Kosthold</button>
   <button data-tab="profil"><span>👤</span>Profil</button>

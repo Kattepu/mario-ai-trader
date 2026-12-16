@@ -236,4 +236,63 @@ await test('Treningskalender: faste økter (RRULE) utvides, med unntak, avlysnin
   assert.deepEqual(u.filter(e => e.tittel === 'Samling').map(e => e.start.slice(0, 10)), ['2027-01-08', '2027-01-09']);
   assert.ok(!u.some(e => e.tittel === 'Avlyst'));
 });
+// ---------- Coach (falsk Claude – ingen ekte nøkkel eller kall) ----------
+function falskClaude(svarListe) {
+  const kall = [];
+  return { kall, beta: { messages: { create: async p => { kall.push(JSON.parse(JSON.stringify(p))); const r = svarListe.shift(); if (r instanceof Error) throw r; return r; } } } };
+}
+const SID = 'x'.repeat(43);
+const coachReq = body => req('/coach', { method: 'POST', headers: { Origin: 'https://kattepu.github.io', Authorization: 'Bearer ' + SID }, body: JSON.stringify(body) });
+await test('Coach: krever nøkkel på serveren og WHOOP-innlogging', async () => {
+  const e = env();
+  let r = await handle(coachReq({ melding: 'hei' }), e, {});
+  assert.equal(r.status, 503); assert.match((await r.json()).feil, /API-nøkkelen mangler/);
+  e.ANTHROPIC_API_KEY = 'sk-test';
+  r = await handle(coachReq({ melding: 'hei' }), e, {});
+  assert.equal(r.status, 401);
+  assert.equal((await (await handle(req('/'), e, {})).json()).coach, true);
+});
+await test('Coach: går inn i kamprapporten med verktøy og svarer med Marios tall', async () => {
+  const e = Object.assign(env(), { ANTHROPIC_API_KEY: 'sk-test', FOTBALL_LAG: '206540' });
+  await e.DB.put('sess:' + SID, JSON.stringify({ access: 'a' }));
+  const tenk = { type: 'thinking', thinking: '', signature: 'sig1' };
+  const claude = falskClaude([
+    { stop_reason: 'tool_use', content: [tenk, { type: 'text', text: 'Jeg sjekker kampen.' }, { type: 'tool_use', id: 'tu1', name: 'hent_kamprapport', input: { kamp_id: '9000001' } }] },
+    { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Du startet og scoret i 12. minutt ⚽' }] },
+    { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Bra jobba!' }] },
+  ]);
+  const f = async u => new Response(u.includes('/lag/') ? LAGSIDE : RAPPORT);
+  const r = await (await handle(coachReq({ melding: 'Analyser siste kamp', data: 'restitusjon 80%', fiksId: '111' }), e, { fetch: f, claude })).json();
+  assert.equal(r.ok, true); assert.match(r.svar, /Jeg sjekker kampen\.[\s\S]*scoret i 12/); assert.deepEqual(r.kamper, ['9000001']);
+  const [k1, k2] = claude.kall;
+  assert.equal(k1.model, 'claude-opus-5-5'); assert.equal(k1.fallbacks, 'default'); assert.deepEqual(k1.betas, ['server-side-fallback-2026-07-01']);
+  assert.equal(k1.output_config.effort, 'medium'); assert.ok(!('thinking' in k1) && !('temperature' in k1));
+  assert.match(k1.messages[0].content[0].text, /<appdata[\s\S]*restitusjon 80%/);
+  // verktøysvaret: navn i stedet for ID-er, og Marios tall
+  const tr = k2.messages[2].content[0], rap = JSON.parse(tr.content);
+  assert.equal(tr.tool_use_id, 'tu1'); assert.deepEqual(rap.mario.mål, 1); assert.equal(rap.mario.startet, true); assert.equal(rap.mario.minutter, 78);
+  assert.ok(rap.hendelser.some(h => h.type === 'mål' && /Mario Testesen/.test(h.spiller)));
+  assert.deepEqual(k2.messages[1].content[0], tenk); // tankeblokken sendes tilbake uendret
+  // neste spørsmål: samme data sendes ikke på nytt, og historikken bare legges til
+  await handle(coachReq({ melding: 'Takk!', data: 'restitusjon 80%', fiksId: '111' }), e, { fetch: f, claude });
+  const k3 = claude.kall[2];
+  assert.equal(k3.messages.length, 5); assert.deepEqual(k3.messages.slice(0, 4), k2.messages.concat([{ role: 'assistant', content: [{ type: 'text', text: 'Du startet og scoret i 12. minutt ⚽' }] }]));
+  assert.deepEqual(k3.messages[4].content, [{ type: 'text', text: 'Takk!' }]);
+});
+await test('Coach: feil kamp-ID gir feil til Claude, og grense per dag', async () => {
+  const e = Object.assign(env(), { ANTHROPIC_API_KEY: 'sk-test' });
+  await e.DB.put('sess:' + SID, JSON.stringify({ access: 'a' }));
+  const claude = falskClaude([
+    { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'hent_kamprapport', input: { kamp_id: '../x' } }] },
+    { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] },
+  ]);
+  await handle(coachReq({ melding: 'kamp?' }), e, { fetch: async () => { throw new Error('skal ikke hentes'); }, claude });
+  const tr = claude.kall[1].messages[2].content[0];
+  assert.equal(tr.is_error, true); assert.match(tr.content, /ugyldig kamp-ID/);
+  const dag = new Date(Date.now() + 36e5).toISOString().slice(0, 10);
+  await e.DB.put(`coachn:${SID}:${dag}`, '40');
+  const r = await handle(coachReq({ melding: 'en til' }), e, { claude });
+  assert.equal(r.status, 429);
+  await handle(coachReq({ nullstill: true }), e, {}); assert.equal(await e.DB.get('coach:' + SID), null);
+});
 console.log(`\n${pass} tester bestått – alt OK`);
