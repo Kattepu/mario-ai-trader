@@ -5,6 +5,8 @@ compatibility_date = "2026-11-01"
 
 [vars]
 APP_URL = "https://kattepu.github.io/mario-ai-trader/"
+# Terminliste for Rana FK 1 Menn (A-laget) fra fotball.no
+FOTBALL_ICS = "https://www.fotball.no/footballapi/Calendar/GetCalendar?teamId=206540"
 
 [[kv_namespaces]]
 binding = "DB"

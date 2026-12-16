@@ -130,4 +130,9 @@ await test('Terminliste: /kamper henter bare fra fotball.no og cacher', async ()
   await handle(req('/kamper'), e, { fetch: f });
   assert.equal(n, 1);
 });
+await test('Terminliste: tom kalender (lavsesong) gir tom liste, ikke feil', async () => {
+  const e = Object.assign(env(), { FOTBALL_ICS: 'https://www.fotball.no/footballapi/Calendar/GetCalendar?teamId=206540' });
+  const r = await handle(req('/kamper'), e, { fetch: async () => new Response('BEGIN:VCALENDAR\r\nX-WR-CALNAME:Rana FK 1 Menn\r\nEND:VCALENDAR\r\n') });
+  assert.equal(r.status, 200); assert.deepEqual((await r.json()).kamper, []);
+});
 console.log(`\n${pass} tester bestått – alt OK`);

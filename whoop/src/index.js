@@ -168,7 +168,7 @@ async function kamper(req, env, fetchFn) {
     const r = await fetchFn(u, { headers: { Accept: 'text/calendar, text/plain, */*', 'User-Agent': 'MarioFotball/1.0' } });
     if (!r.ok) throw new Error('fotball.no svarte ' + r.status);
     const alle = lesIcs(await r.text());
-    if (!alle.length) throw new Error('fant ingen kamper i kalenderen');
+    // tom kalender er normalt i lavsesongen (neste sesongs kamper er ikke satt opp ennå)
     const data = { ok: true, hentet: Date.now(), kilde: 'fotball.no', kamper: alle.slice(-80) };
     if (env.DB) await env.DB.put('kamper:' + u, JSON.stringify(data));
     return json(req, data);
