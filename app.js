@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f2.0';
+  const VER = 'f2.1';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -188,8 +188,23 @@
   ];
   const MALTIDER = [['frokost', 'Frokost', 'Første drivstoff før økt'], ['lunsj', 'Lunsj', ''], ['mellom', 'Mellommåltid', 'Frukt, yoghurt, brødskive'],
     ['for', 'Før trening', '1–2 t før'], ['etter', 'Etter trening', 'Innen 1 time'], ['middag', 'Middag', 'Protein + karbo + grønt']];
-  const MAT = [['Egg', 6, '🥚'], ['Glass melk', 8, '🥛'], ['Skyr / kesam', 17, '🥣'], ['Kyllingfilet 150 g', 35, '🍗'], ['Laks 150 g', 30, '🐟'], ['Tunfisk (boks)', 25, '🐟'],
-    ['Brødskive m/ ost', 6, '🥪'], ['Sjokolademelk 0,5 l', 17, '🍫'], ['Kjøttdeig 150 g', 30, '🥩'], ['Bønner/linser 1 dl', 8, '🫘'], ['Yoghurt', 6, '🍶'], ['Proteinbar', 20, '🍫']];
+  // Vanlig norsk ukeskost – gram protein per porsjon (omtrentlig, Matvaretabellen-nivå)
+  const MAT_KAT = {
+    'Frokost & pålegg': [['Egg', 6, '🥚'], ['Havregryn 1 dl', 5, '🥣'], ['Brødskive m/ makrell i tomat', 9, '🐟'], ['Brødskive m/ leverpostei', 6, '🥪'],
+      ['Brødskive m/ gulost', 8, '🧀'], ['Brødskive m/ skinke/kalkun', 8, '🥪'], ['Brødskive m/ egg', 10, '🍳'], ['Brødskive m/ brunost', 5, '🧀'],
+      ['Brødskive m/ peanøttsmør', 8, '🥜'], ['Knekkebrød m/ pålegg', 5, '🍘'], ['Naturell yoghurt 2 dl', 7, '🍶'], ['Gresk yoghurt 2 dl', 14, '🍶'],
+      ['Skyr (beger)', 17, '🥣'], ['Kesam 1 dl', 11, '🥣'], ['Cottage cheese ½ boks', 13, '🥣'], ['Tunfisk (boks)', 25, '🐟']],
+    'Middag': [['Kyllingfilet 150 g', 35, '🍗'], ['Kjøttdeig 150 g (taco/spagetti)', 28, '🥩'], ['Laks 150 g', 30, '🐟'], ['Torsk / sei 150 g', 27, '🐟'],
+      ['Fiskekaker 3 stk', 14, '🐟'], ['Fiskepinner 6 stk', 13, '🐟'], ['Karbonader / burger 150 g', 28, '🍔'], ['Svinekotelett / biff 150 g', 32, '🥩'],
+      ['Pølser 2 stk', 12, '🌭'], ['Kyllingpålegg/kebabkjøtt 100 g', 22, '🥙'], ['Pizza ½ frossenpizza', 26, '🍕'], ['Pasta porsjon (kokt)', 12, '🍝'],
+      ['Ris porsjon (kokt)', 6, '🍚'], ['Poteter 3 stk', 4, '🥔'], ['Bønner/linser 1 dl', 8, '🫘'], ['Egg i middag 2 stk', 12, '🍳']],
+    'Mellommåltid': [['Proteinbar', 20, '🍫'], ['Proteinpudding', 20, '🍮'], ['Sjokoladebar', 4, '🍫'], ['Nøtter (håndfull)', 6, '🥜'],
+      ['Banan', 1, '🍌'], ['Smoothie m/ yoghurt', 8, '🥤'], ['Riskaker m/ pålegg', 4, '🍘'], ['Wienerbrød / bolle', 5, '🥐']],
+    'Drikke': [['Glass melk 2 dl', 7, '🥛'], ['Sjokolademelk 0,5 l', 17, '🍫'], ['Proteinshake', 25, '🥤'], ['Kefir / Biola 2 dl', 7, '🥛'],
+      ['Restitusjonsdrikk (melk)', 20, '🥤'], ['Havremelk 2 dl', 2, '🥛']],
+  };
+  let matKat = 'Frokost & pålegg';
+  const matListe = () => matKat === 'Mine' ? (D.egenMat || []) : MAT_KAT[matKat];
 
   // ---------- I DAG ----------
   const sjekk = { kval: 3, energi: 3, stol: 3, humor: 3, skval: 3 };
@@ -650,7 +665,11 @@
     const p = d.prot || 0, pm = protMal();
     $('prot-sum').textContent = `${p} / ${pm} g`; $('b-prot2').style.width = clamp(p / pm, 0, 1) * 100 + '%';
     $('prot-mal').textContent = D.profil.vekt ? `Mål: ${pm} g (1,6 g per kg kroppsvekt). Fordel det på 4–5 måltider.` : 'Mål: 100 g. Legg inn vekten din under Profil for et mer presist mål.';
-    $('mat-knapper').innerHTML = MAT.map((x, i) => `<button data-prot="${i}">${x[2]} ${esc(x[0])} <b>+${x[1]}</b></button>`).join('');
+    $('mat-kat').innerHTML = [...Object.keys(MAT_KAT), 'Mine'].map(k => `<button data-mkat="${esc(k)}" class="${k === matKat ? 'on' : ''}">${k === 'Mine' ? '⭐ Mine' : esc(k)}</button>`).join('');
+    $('mat-knapper').innerHTML = matListe().map((x, i) => `<button data-prot="${i}">${x[2]} ${esc(x[0])} <b>+${x[1]}</b></button>`).join('')
+      + (matKat === 'Mine' ? '<button data-egen="1">➕ Legg til egen matvare</button>' : '');
+    const sp = d.spist || [];
+    $('spist').innerHTML = sp.length ? '<p class="small muted" style="margin:12px 0 4px">Spist i dag (trykk × for å angre):</p>' + sp.map((x, i) => `<span class="spist">${x[2] || ''} ${esc(x[0])} <b>${x[1]} g</b><button data-uspist="${i}" aria-label="Fjern">×</button></span>`).join('') : '';
     const v = d.vann || 0;
     $('vann-sum').textContent = `${v} glass`;
     $('glass').innerHTML = [...Array(VANN_MAL)].map((_, i) => `<button data-glass="${i + 1}" class="${i < v ? 'on' : ''}">💧</button>`).join('');
@@ -661,12 +680,24 @@
     if (MALTIDER.every(x => d.mat[x[0]])) { confetti(); toast('Alle måltider i dag! 🥗'); }
   });
   $('mat-knapper').addEventListener('click', e => {
+    if (e.target.closest('[data-egen]')) {
+      const navn = (prompt('Navn på matvaren (f.eks. «Mammas lasagne»):') || '').trim().slice(0, 40); if (!navn) return;
+      const g = parseFloat(String(prompt(`Hvor mange gram protein i én porsjon ${navn}?`) || '').replace(',', '.'));
+      if (!isFinite(g) || g <= 0 || g > 150) { toast('Skriv et tall mellom 1 og 150'); return; }
+      D.egenMat = D.egenMat || []; D.egenMat.push([navn, Math.round(g), '⭐']); save(); renderKost(); toast(`${navn} lagt til under Mine ✓`); return;
+    }
     const b = e.target.closest('[data-prot]'); if (!b) return;
-    const f = MAT[+b.dataset.prot], d = day(), før = d.prot || 0;
-    d.prot = før + f[1]; save(); renderKost(); renderIdag();
+    const f = matListe()[+b.dataset.prot], d = day(), før = d.prot || 0; if (!f) return;
+    d.prot = før + f[1]; d.spist = d.spist || []; d.spist.push([f[0], f[1], f[2]]); save(); renderKost(); renderIdag();
     if (før < protMal() && d.prot >= protMal()) { confetti(); toast('Proteinmålet er nådd! 💪'); } else toast(`+${f[1]} g protein`);
   });
-  $('prot-null').addEventListener('click', () => { if (confirm('Nullstille protein for i dag?')) { day().prot = 0; save(); renderKost(); renderIdag(); } });
+  $('prot-null').addEventListener('click', () => { if (confirm('Nullstille protein for i dag?')) { day().prot = 0; day().spist = []; save(); renderKost(); renderIdag(); } });
+  $('mat-kat').addEventListener('click', e => { const b = e.target.closest('[data-mkat]'); if (b) { matKat = b.dataset.mkat; renderKost(); } });
+  $('spist').addEventListener('click', e => {
+    const b = e.target.closest('[data-uspist]'); if (!b) return;
+    const d = day(), x = (d.spist || []).splice(+b.dataset.uspist, 1)[0]; if (!x) return;
+    d.prot = Math.max(0, (d.prot || 0) - x[1]); save(); renderKost(); renderIdag();
+  });
   $('glass').addEventListener('click', e => {
     const b = e.target.closest('[data-glass]'); if (!b) return;
     const d = day(), n = +b.dataset.glass; d.vann = d.vann === n ? n - 1 : n; save(); renderKost(); renderIdag();

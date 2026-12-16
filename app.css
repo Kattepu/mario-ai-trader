@@ -204,3 +204,8 @@ details.ov p { margin: 6px 0; color: var(--mu); }
 .soner .z1 { background: #60a5fa; } .soner .z2 { background: #22c55e; } .soner .z3 { background: #facc15; } .soner .z4 { background: #f97316; } .soner .z5 { background: #ef4444; }
 .wtag { font-size: 11px; font-weight: 700; color: #60a5fa; background: rgba(96,165,250,.12); border-radius: 6px; padding: 1px 6px; }
 .warn-box { background: rgba(250,204,21,.08); border: 1px solid rgba(250,204,21,.25); border-radius: 12px; padding: 10px 12px; color: var(--tx); }
+
+.spist { display: inline-flex; align-items: center; gap: 4px; margin: 3px 4px 3px 0; padding: 4px 4px 4px 10px; border-radius: 999px; background: #0f1716; border: 1px solid var(--line); font-size: 13px; }
+.spist b { color: var(--gr); }
+.spist button { border: 0; background: none; color: var(--mu); font-size: 17px; padding: 0 6px; }
+#prot-null { margin-top: 10px; }
