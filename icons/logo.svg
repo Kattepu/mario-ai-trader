@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="75%">
+      <stop offset="0" stop-color="#14402a"/>
+      <stop offset=".55" stop-color="#0a1a13"/>
+      <stop offset="1" stop-color="#050a08"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset=".45" stop-color="#f5b942"/>
+      <stop offset="1" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="mono" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bbf7d0"/>
+      <stop offset=".5" stop-color="#4ade80"/>
+      <stop offset="1" stop-color="#16a34a"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16231f"/>
+      <stop offset="1" stop-color="#0b1311"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+
+  <!-- fartsstreker -->
+  <g stroke="#22c55e" stroke-linecap="round" opacity=".22">
+    <path d="M40 150 L150 150" stroke-width="10"/>
+    <path d="M20 200 L140 200" stroke-width="6"/>
+    <path d="M372 330 L480 330" stroke-width="10"/>
+    <path d="M384 380 L494 380" stroke-width="6"/>
+  </g>
+
+  <!-- skjold -->
+  <path d="M256 78 L382 122 Q386 124 386 130 L386 250 Q386 360 256 432 Q126 360 126 250 L126 130 Q126 124 130 122 Z"
+        fill="url(#shield)" stroke="url(#rim)" stroke-width="12" stroke-linejoin="round" filter="url(#glow)"/>
+  <path d="M256 100 L366 138 L366 250 Q366 345 256 410 Q146 345 146 250 L146 138 Z"
+        fill="none" stroke="#f5b942" stroke-opacity=".35" stroke-width="2.5"/>
+
+  <!-- monogram M -->
+  <g transform="translate(256 248) scale(1.18) translate(-256 -251)">
+    <path d="M176 316 L176 186 L214 186 L256 252 L298 186 L336 186 L336 316 L300 316 L300 248 L264 302 L248 302 L212 248 L212 316 Z"
+          fill="url(#mono)" stroke="#052e16" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>
