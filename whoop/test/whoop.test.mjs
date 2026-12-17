@@ -116,7 +116,15 @@ await test('Koble fra: trekker tilgangen hos WHOOP og sletter økta', async () =
 await test('Lokal dato håndterer tidssoner', async () => {
   assert.equal(lokalDato('2026-12-15T23:30:00Z', '+01:00'), '2026-12-16');
   assert.equal(lokalDato('2026-12-16T03:00:00Z', '-05:00'), '2026-12-15');
-  assert.deepEqual(forenkle({}), { restitusjon: [], sovn: [], lurer: [], strain: [], okter: [], kropp: null });
+  assert.deepEqual(forenkle({}), { restitusjon: [], sovn: [], lurer: [], strain: [], okter: [], venter: [], kropp: null });
+});
+await test('Økter WHOOP ikke har regnet ferdig sendes som «venter», ikke som vanlige økter', async () => {
+  const f = forenkle({ workout: [
+    { id: 'w9', start: '2026-12-17T10:00:00Z', end: '2026-12-17T11:30:00Z', timezone_offset: '+01:00', sport_name: 'soccer', score_state: 'PENDING_SCORE' },
+    { id: 'w8', start: '2026-12-16T10:00:00Z', end: '2026-12-16T10:20:00Z', timezone_offset: '+01:00', sport_id: 0, score_state: 'UNSCORABLE' },
+  ] });
+  assert.deepEqual(f.okter, []);
+  assert.deepEqual(f.venter.map(v => [v.id, v.dato, v.min, v.sport, v.status]), [['w9', '2026-12-17', 90, 'soccer', 'PENDING_SCORE'], ['w8', '2026-12-16', 20, 'sport 0', 'UNSCORABLE']]);
 });
 const ICS = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART;TZID=Europe/Oslo:20270412T150000\r\nSUMMARY:Rana - Lyn\r\nLOCATION:Ranahallen\\, Mo i Rana\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20270405T130000Z\r\nSUMMARY:Ranheim - R\r\n ana\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
 await test('Terminliste: leser iCalendar (tidssoner, brettede linjer, escaping) og sorterer', async () => {

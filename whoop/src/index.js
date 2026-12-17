@@ -137,9 +137,15 @@ export function forenkle({ recovery = [], sleep = [], cycle = [], workout = [], 
     kj: r1(w.score.kilojoule, 0), meter: r1(w.score.distance_meter, 0), hoyde: r1(w.score.altitude_gain_meter, 0),
     soner: w.score.zone_durations ? ['zero', 'one', 'two', 'three', 'four', 'five'].map(z => Math.round((w.score.zone_durations[`zone_${z}_milli`] || 0) / 60000)) : null,
   }));
+  // Økter WHOOP har, men ikke har regnet ferdig (PENDING_SCORE / UNSCORABLE) – vises i appen så du ser at de finnes
+  const venter = workout.filter(w => w.score_state !== 'SCORED' && w.start).map(w => ({
+    id: String(w.id), dato: lokalDato(w.start, w.timezone_offset), start: w.start, slutt: w.end || null,
+    min: w.end ? Math.max(1, Math.round((Date.parse(w.end) - Date.parse(w.start)) / 60000)) : null,
+    sport: w.sport_name || (w.sport_id != null ? 'sport ' + w.sport_id : 'Økt'), status: w.score_state || 'UKJENT',
+  })).sort((x, y) => String(y.start).localeCompare(String(x.start)));
   const kropp = body ? { vekt: r1(body.weight_kilogram, 1), hoyde: r1(body.height_meter, 2), makspuls: r1(body.max_heart_rate, 0) } : null;
   const sorter = a => a.sort((x, y) => String(y.dato).localeCompare(String(x.dato)));
-  return { restitusjon: sorter(rest), sovn: sorter(sovn), lurer: sorter(lurer), strain: sorter(strain), okter: sorter(okter), kropp };
+  return { restitusjon: sorter(rest), sovn: sorter(sovn), lurer: sorter(lurer), strain: sorter(strain), okter: sorter(okter), venter, kropp };
 }
 
 // ---------- terminliste fra fotball.no (iCalendar) ----------

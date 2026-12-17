@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'f3.6';
+  const VER = 'f3.7';
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -688,12 +688,22 @@
   const SONER = [['Sone 1', 'Rolig', 'z1'], ['Sone 2', 'Lett', 'z2'], ['Sone 3', 'Moderat', 'z3'], ['Sone 4', 'Hard', 'z4'], ['Sone 5', 'Maks', 'z5']];
   const soneStripe = w => w.soner && w.soner.slice(1).some(Boolean) ? `<div class="soner">${w.soner.slice(1).map((m, i) => m ? `<i class="z${i + 1}" style="flex:${m}"></i>` : '').join('')}</div>` : '';
   const varighet = m => m >= 60 ? `${Math.floor(m / 60)} t${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`;
+  // Nyeste økt WHOOP har, men ikke har regnet ferdig (nyere enn siste ferdige økt)
+  function venterOkt(etter) {
+    const v = (WD().venter || []).find(x => !x.min || x.min >= 5);
+    if (!v || (etter && String(v.start) <= String(etter))) return '';
+    const dd = dagDiff(v.dato), naar = dd === 0 ? 'i dag' : dd === -1 ? 'i går' : longDate(v.dato);
+    const hvorfor = v.status === 'PENDING_SCORE' ? 'WHOOP regner fortsatt ut strain. Den kommer hit av seg selv når WHOOP er ferdig.'
+      : v.status === 'UNSCORABLE' ? 'WHOOP klarte ikke å regne ut strain for denne økten (for lite pulsdata), så den kan ikke hentes.'
+      : `WHOOP har ikke gitt den strain ennå (${esc(v.status)}).`;
+    return `<p class="small" style="margin:0 0 10px;padding:8px 10px;border-radius:10px;background:rgba(255,200,0,.12)">⏳ Ny økt ${naar}${v.start ? ' kl. ' + hm(v.start) : ''}${v.min ? ` (${varighet(v.min)})` : ''} finnes hos WHOOP. ${hvorfor}</p>`;
+  }
   function renderSisteOkt() {
     const alle = (WD().okter || []).filter(w => w.min >= 5).sort((a, b) => String(b.start).localeCompare(String(a.start)));
     const w = alle[0];
     if (!w) {
       $('so-tid').textContent = '⌚ WHOOP';
-      $('so-innhold').innerHTML = `<p class="small muted">${D.whoop && D.whoop.sid ? 'Ingen økter fra WHOOP de siste 4 ukene ennå. Start en aktivitet på WHOOP neste gang du trener.' : 'Koble til WHOOP under Profil, så kommer alle øktene dine hit automatisk – med puls, soner, kalorier og strain.'}</p>`;
+      $('so-innhold').innerHTML = venterOkt(null) + `<p class="small muted">${D.whoop && D.whoop.sid ? 'Ingen økter fra WHOOP de siste 4 ukene ennå. Start en aktivitet på WHOOP neste gang du trener.' : 'Koble til WHOOP under Profil, så kommer alle øktene dine hit automatisk – med puls, soner, kalorier og strain.'}</p>`;
       return;
     }
     const s = w.strain ?? 0, pst = clamp(s / 21, 0, 1), C = 2 * Math.PI * 46;
@@ -715,7 +725,7 @@
       ['📊', 'Belastning', nb(w.min * rpe)],
     ].filter(Boolean);
     const tot = w.soner ? w.soner.slice(1).reduce((a, x) => a + x, 0) : 0;
-    $('so-innhold').innerHTML = `
+    $('so-innhold').innerHTML = venterOkt(w.start) + `
       <div class="so-top">
         <svg class="ring" viewBox="0 0 110 110"><circle cx="55" cy="55" r="46" class="bg"/><circle cx="55" cy="55" r="46" class="fg ${niv[1]}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pst)}" transform="rotate(-90 55 55)"/>
           <text x="55" y="55" class="v">${nb(s, 1)}</text><text x="55" y="74" class="l">strain</text></svg>
@@ -1389,7 +1399,7 @@
     WH.busy = true; renderWhoop();
     try {
       const j = await whoopKall('/data', {}, D.whoop.sid);
-      D.whoop.data = { restitusjon: j.restitusjon || [], sovn: j.sovn || [], lurer: j.lurer || [], strain: j.strain || [], okter: j.okter || [], kropp: j.kropp || null };
+      D.whoop.data = { restitusjon: j.restitusjon || [], sovn: j.sovn || [], lurer: j.lurer || [], strain: j.strain || [], okter: j.okter || [], venter: j.venter || [], kropp: j.kropp || null };
       D.whoop.hentet = Date.now(); D.whoop.feil = '';
       const kv = j.kropp && j.kropp.vekt;
       if (kv && kv > 30 && kv < 200 && D.whoop.sistVekt !== kv) { D.profil.vekt = Math.round(kv); D.whoop.sistVekt = kv; }
@@ -1430,7 +1440,7 @@
     $('whoop-pill').className = 'pill' + (koblet && !w.feil ? '' : ' gold');
     $('whoop-hent').textContent = WH.busy ? 'Henter…' : 'Hent nå';
     el.textContent = koblet
-      ? (w.feil ? '⚠️ ' + w.feil : w.hentet ? `Sist hentet ${new Date(w.hentet).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}. Restitusjon, søvn, strain og økter hentes automatisk, og øktene legges rett inn i treningsloggen.${w.data && w.data.kropp && w.data.kropp.vekt ? ` Kropp: ${nb(w.data.kropp.vekt, 1)} kg${w.data.kropp.hoyde ? ' · ' + nb(w.data.kropp.hoyde, 2) + ' m' : ''}${w.data.kropp.makspuls ? ' · makspuls ' + w.data.kropp.makspuls : ''}.` : ''}` : 'Henter data…')
+      ? (w.feil ? '⚠️ ' + w.feil : w.hentet ? `Sist hentet ${new Date(w.hentet).toLocaleString('nb-NO', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.${(() => { const n = [...((w.data && w.data.okter) || []), ...((w.data && w.data.venter) || [])].filter(x => x.start).sort((a, b) => String(b.start).localeCompare(String(a.start)))[0]; return n ? ` Nyeste økt WHOOP har sendt: ${longDate(n.dato)} kl. ${hm(n.start)}${n.status ? ' (ikke ferdig beregnet)' : ''}.` : ''; })()} Restitusjon, søvn, strain og økter hentes automatisk, og øktene legges rett inn i treningsloggen.${w.data && w.data.kropp && w.data.kropp.vekt ? ` Kropp: ${nb(w.data.kropp.vekt, 1)} kg${w.data.kropp.hoyde ? ' · ' + nb(w.data.kropp.hoyde, 2) + ' m' : ''}${w.data.kropp.makspuls ? ' · makspuls ' + w.data.kropp.makspuls : ''}.` : ''}` : 'Henter data…')
       : !WH.url || WH.konfigurert === false ? 'WHOOP-koblingen settes opp nå. Når den er klar, trykker du «Koble til WHOOP».'
         : 'Logg inn med WHOOP-kontoen din. Appen får bare LESE-tilgang til restitusjon, søvn, strain og økter.';
     $('whoop-koble').disabled = !WH.url || WH.konfigurert === false;
@@ -1472,8 +1482,8 @@
   {
     const q = new URLSearchParams(location.search), k = q.get('whoop');
     if (k) { history.replaceState(null, '', location.pathname); show('profil'); whoopClaim(k); }
-    whoopConfig().then(() => { fotballHent(); if (D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 20 * 60000) whoopHent(false); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 20 * 60000) whoopHent(false); });
+    whoopConfig().then(() => { fotballHent(); if (D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 5 * 60000) whoopHent(false); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && D.whoop && D.whoop.sid && Date.now() - (D.whoop.hentet || 0) > 5 * 60000) whoopHent(false); });
   }
 
   // ---------- offline + oppdateringer (skjer av seg selv) ----------

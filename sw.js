@@ -1,6 +1,6 @@
 // Mario Fotball – service worker. Henter alltid nyeste versjon når du har nett,
 // og bruker lagret kopi bare når du er offline. Data ligger bare på telefonen.
-const VERSION = 'f3.6';
+const VERSION = 'f3.7';
 const CACHE = 'mario-fotball-' + VERSION;
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.json', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/apple-touch-icon.png?v=2'];
 
